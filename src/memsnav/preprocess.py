@@ -24,6 +24,7 @@ from typing import NamedTuple
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.spatial.transform import Rotation
 from tqdm import tqdm
 
 from memsnav.plotting import inflate_bounds, plot_street_map
@@ -37,6 +38,16 @@ from memsnav.plotting import inflate_bounds, plot_street_map
 # any one of them is invisible to the simulator's propagation step, so a run of such rows is a
 # gap in the inertial stream no matter how many GNSS fixes land inside it.
 IMU_COLUMNS = ("acc_x", "acc_y", "acc_z", "gyro_x", "gyro_y", "gyro_z")
+
+# The attitude quaternion, scalar first.
+QUATERNION_COLUMNS = ("qw", "qx", "qy", "qz")
+
+# The attitude angles that wrap at +/-180 degrees. `pitch` stays within +/-90.
+WRAPPING_COLUMNS = ("roll", "yaw")
+
+# The first Sensor Logger version whose "Standardise Units & Frames" setting also changes an
+# iPhone's quaternions. The app does not document how.
+IPHONE_QUATERNIONS_CHANGE = (1, 51)
 
 # What the *first* row of a segment needs for the filter to initialize. `run_closed_loop` seeds
 # `StrapdownState` straight from record 0: latitude/longitude/altitude go in raw, so a NaN
@@ -279,6 +290,8 @@ def clean_phone_data(dataset_path: Path | str, frequency: int = 1) -> pd.DataFra
         accelerometer["x"] += gravity["x"]
         accelerometer["y"] += gravity["y"]
         accelerometer["z"] += gravity["z"]
+    metadata = pd.read_csv(os.path.join(dataset_path, "Metadata.csv"), dtype=str).iloc[0]
+    orientation = attitude_in_east_north_up(orientation, metadata)
     # Convert index to datetime
     accelerometer.index = pd.to_datetime(accelerometer.index, utc=True)  # type: ignore
     gyroscope.index = pd.to_datetime(gyroscope.index, utc=True)  # type: ignore
@@ -326,6 +339,106 @@ def clean_phone_data(dataset_path: Path | str, frequency: int = 1) -> pd.DataFra
     return resample_rows(data, list(location.columns), frequency)
 
 
+def attitude_in_east_north_up(orientation: pd.DataFrame, metadata: pd.Series) -> pd.DataFrame:
+    """
+    Express a recording's attitude the way Android phones do.
+
+    `qw`, `qx`, `qy`, `qz` rotate a vector from the phone's axes into east-north-up on Android but
+    into north-west-up on an iPhone, so an iPhone's are turned by a further 90 degrees about up.
+    Android's north is magnetic and an iPhone's is true. That difference is left in.
+
+    On Android `R = Rz(-yaw) Rx(-pitch) Ry(roll)`, where `R` is the quaternion's rotation. An
+    iPhone's angles relate to its own quaternion in the same way if the app's "Standardise Units &
+    Frames" setting was on; with it off, `yaw` and `pitch` have the opposite sign. Working the
+    angles out again from the turned quaternion covers both.
+
+    Parameters
+    ----------
+    orientation : pd.DataFrame
+        `Orientation.csv`: the quaternion, and `roll`, `pitch` and `yaw` in radians.
+    metadata : pd.Series
+        The row of the recording's `Metadata.csv`, as strings.
+
+    Returns
+    -------
+    pd.DataFrame
+        `orientation`, with the attitude of an iPhone replaced.
+
+    Raises
+    ------
+    ValueError
+        If it is not known which frame the quaternions are in.
+    """
+    platform = metadata["platform"]
+    if platform == "android":
+        return orientation
+    if platform != "ios":
+        raise ValueError(f"the attitude frame of platform {platform!r} is not known")
+    version = metadata["appVersion"]
+    changed = tuple(int(part) for part in version.split(".")) >= IPHONE_QUATERNIONS_CHANGE
+    if changed and metadata.get("standardisation") != "false":
+        raise ValueError(
+            f"Sensor Logger {version} may have changed this iPhone's quaternions in a way it does "
+            "not document"
+        )
+
+    quaternions = orientation[list(QUATERNION_COLUMNS)].to_numpy()
+    to_east_north_up = Rotation.from_euler("z", 90, degrees=True)
+    attitude = to_east_north_up * Rotation.from_quat(quaternions, scalar_first=True)
+    turned = orientation.copy()
+    turned[list(QUATERNION_COLUMNS)] = attitude.as_quat(scalar_first=True)
+    turned[["yaw", "pitch", "roll"]] = attitude.as_euler("ZXY") * [-1, -1, 1]
+    return turned
+
+
+def mean_quaternions(quaternions: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """
+    Average quaternions into rows, as `resample_rows` does the other columns.
+
+    `q` and `-q` are the same attitude, and a phone can switch between them at any sample. So
+    the samples of a row are first given the sign of the row's first one, or they would cancel.
+
+    Parameters
+    ----------
+    quaternions : pd.DataFrame
+        One quaternion per sample, on a sorted UTC index. Rows without one are NaN.
+    interval : str
+        Length of an output row, as pandas spells it.
+
+    Returns
+    -------
+    pd.DataFrame
+        One unit quaternion per row, or NaN where a row has no samples.
+    """
+    first = quaternions.resample(interval).transform("first")
+    signs = np.where((quaternions * first).sum(axis=1) < 0, -1.0, 1.0)
+    mean = quaternions.mul(signs, axis=0).resample(interval, label="right").mean()
+    return mean.div(np.sqrt((mean**2).sum(axis=1)), axis=0)
+
+
+def mean_angles(angles: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """
+    Average angles in radians into rows, through their sines and cosines.
+
+    A plain mean of samples either side of +/-180 degrees points the opposite way.
+
+    Parameters
+    ----------
+    angles : pd.DataFrame
+        One column per angle, on a sorted UTC index.
+    interval : str
+        Length of an output row, as pandas spells it.
+
+    Returns
+    -------
+    pd.DataFrame
+        The mean angles, from -pi to pi, or NaN where a row has no samples.
+    """
+    sine = np.sin(angles).resample(interval, label="right").mean()
+    cosine = np.cos(angles).resample(interval, label="right").mean()
+    return np.arctan2(sine, cosine)
+
+
 def resample_rows(data: pd.DataFrame, gnss_columns: list[str], frequency: int) -> pd.DataFrame:
     """
     Average merged sensor streams into evenly spaced rows, keeping each GNSS fix whole.
@@ -333,6 +446,8 @@ def resample_rows(data: pd.DataFrame, gnss_columns: list[str], frequency: int) -
     A row stamped `t` holds the mean of the samples in `[t - 1/frequency, t)`. strapdown-rs
     integrates a row's inertial columns over the interval that *ends* at its timestamp, so the
     bin's end is the stamp that makes the two agree. pandas stamps the start by default.
+
+    Attitude can't be averaged number by number: see `mean_quaternions` and `mean_angles`.
 
     A fix is a reading at one instant, not a mean, so it goes to the row nearest the time it was
     taken rather than to the bin it fell in: at most half a row away, and not always late. The
@@ -354,7 +469,14 @@ def resample_rows(data: pd.DataFrame, gnss_columns: list[str], frequency: int) -
     pd.DataFrame
         One row per bin, with the columns of `data`.
     """
-    rows = data.resample(convert_hz_to_time_str(frequency), label="right").mean()
+    interval = convert_hz_to_time_str(frequency)
+    rows = data.resample(interval, label="right").mean()
+    quaternion = data.columns.intersection(QUATERNION_COLUMNS)
+    if not quaternion.empty:
+        rows[quaternion] = mean_quaternions(data[quaternion], interval)
+    angles = data.columns.intersection(WRAPPING_COLUMNS)
+    if not angles.empty:
+        rows[angles] = mean_angles(data[angles], interval)
     fixes = data[gnss_columns].dropna(how="all")
     nearest = rows.index[rows.index.get_indexer(fixes.index, method="nearest")]
     closest_first = np.argsort(np.abs(fixes.index - nearest), kind="stable")
