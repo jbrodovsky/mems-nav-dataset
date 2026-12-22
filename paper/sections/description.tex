@@ -51,8 +51,8 @@ The files present depend on the platform and the application version. All record
 
 The \numTrajectories{} processed trajectories hold \numRows{} rows at 10~Hz. \Cref{tab:trajectories} lists them. They last from \numMinHours~h to \numMaxHours~h and cover \numMinKm~km to \numMaxKm~km, for \numTotalHours~h and \numTotalKm~km in total. The median GNSS speed is \numMedianSpeed~km/h, so most of the driving is on highways. Each file has the following columns.
 \begin{itemize}
-\item \texttt{time}: ISO 8601 timestamp in UTC, at the start of each 0.1~s bin.
-\item \texttt{latitude}, \texttt{longitude} (degrees, WGS84), \texttt{altitude} (m, as reported by the location service), \texttt{speed} (m/s), \texttt{bearing} (degrees from north), and the receiver's reported \texttt{horizontalAccuracy} (m), \texttt{verticalAccuracy} (m), \texttt{speedAccuracy} (m/s) and \texttt{bearingAccuracy} (degrees). These columns are filled only in rows that contain a GNSS fix and are empty elsewhere.
+\item \texttt{time}: ISO 8601 timestamp in UTC, at the end of the 0.1~s bin that the row's sensor values are averaged over.
+\item \texttt{latitude}, \texttt{longitude} (degrees, WGS84), \texttt{altitude} (m, as reported by the location service), \texttt{speed} (m/s), \texttt{bearing} (degrees from north), and the receiver's reported \texttt{horizontalAccuracy} (m), \texttt{verticalAccuracy} (m), \texttt{speedAccuracy} (m/s) and \texttt{bearingAccuracy} (degrees). Each fix is stored unaveraged in the row whose \texttt{time} is nearest the time it was taken; these columns are empty in every other row.
 \item \texttt{acc\_x}, \texttt{acc\_y}, \texttt{acc\_z}: specific force in the body frame (m/s\(^2\)), including gravity, so that a phone at rest reads about \(+9.8\)~m/s\(^2\) along its upward axis.
 \item \texttt{gyro\_x}, \texttt{gyro\_y}, \texttt{gyro\_z}: angular rate (rad/s), as calibrated by the operating system.
 \item \texttt{mag\_x}, \texttt{mag\_y}, \texttt{mag\_z}: magnetic flux density (\(\mu\)T), with the operating system's hard-iron correction applied (\Cref{sec:magnetometer}).

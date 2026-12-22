@@ -227,7 +227,8 @@ def clean_phone_data(dataset_path: Path | str, frequency: int = 1) -> pd.DataFra
     Returns
     -------
     pd.DataFrame
-        Cleaned DataFrame with relevant columns.
+        Cleaned DataFrame with relevant columns, one row per bin; `resample_rows` sets out
+        what a row's timestamp means.
     """
     assert os.path.exists(dataset_path), f"File {dataset_path} does not exist."
     # Assert the needed .csv files exist
@@ -322,8 +323,45 @@ def clean_phone_data(dataset_path: Path | str, frequency: int = 1) -> pd.DataFra
     data.sort_index(inplace=True)
     # Drop all the previous rows before the first valid timestamp
     data = data[data.index >= location.index[0]]
-    data = data.resample(convert_hz_to_time_str(frequency)).mean()
-    return data
+    return resample_rows(data, list(location.columns), frequency)
+
+
+def resample_rows(data: pd.DataFrame, gnss_columns: list[str], frequency: int) -> pd.DataFrame:
+    """
+    Average merged sensor streams into evenly spaced rows, keeping each GNSS fix whole.
+
+    A row stamped `t` holds the mean of the samples in `[t - 1/frequency, t)`. strapdown-rs
+    integrates a row's inertial columns over the interval that *ends* at its timestamp, so the
+    bin's end is the stamp that makes the two agree. pandas stamps the start by default.
+
+    A fix is a reading at one instant, not a mean, so it goes to the row nearest the time it was
+    taken rather than to the bin it fell in: at most half a row away, and not always late. The
+    recording's first fix can be up to a whole row early, there being no row before it. Where
+    two fixes share a nearest row the closer one is kept. They are never averaged, because the
+    mean of two bearings either side of north points south.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        All streams, outer-joined on a sorted UTC index.
+    gnss_columns : list[str]
+        The columns that came from the location file.
+    frequency : int
+        Output sample rate in Hz.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per bin, with the columns of `data`.
+    """
+    rows = data.resample(convert_hz_to_time_str(frequency), label="right").mean()
+    fixes = data[gnss_columns].dropna(how="all")
+    nearest = rows.index[rows.index.get_indexer(fixes.index, method="nearest")]
+    closest_first = np.argsort(np.abs(fixes.index - nearest), kind="stable")
+    placed = fixes.set_axis(nearest).iloc[closest_first]
+    placed = placed[~placed.index.duplicated()]
+    rows[gnss_columns] = placed.reindex(rows.index)
+    return rows
 
 
 def convert_hz_to_time_str(frequency: int) -> str:
