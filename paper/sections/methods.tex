@@ -13,7 +13,7 @@ The raw recordings were converted to the processed trajectories by \texttt{memsn
 \begin{enumerate}
 \item Load the gyroscope, magnetometer, barometer, gravity, orientation and location files, and reject the recording if any is missing or the gyroscope covers less than 300~s. GNSS is taken from \texttt{LocationGps} when the recording has it and otherwise from \texttt{Location}.
 \item Take specific force from \texttt{TotalAcceleration}. Where that file is absent (iOS), add \texttt{Gravity} to the linear acceleration in \texttt{Accelerometer}.
-\item Outer-join all streams on their UTC timestamps, discard everything before the first GNSS fix, and average into 0.1~s bins. Because GNSS arrives at about 1~Hz, nearly every fix falls in a bin of its own, and bins without a fix keep empty GNSS columns.
+\item Outer-join all streams on their UTC timestamps, discard everything before the first GNSS fix, and average into 0.1~s bins, stamping each row with the end of its bin. GNSS fixes are not averaged. Each is stored in the row whose timestamp is nearest the time it was taken, and rows without a fix keep empty GNSS columns.
 \item Split the result wherever the inertial columns are empty for more than 5~s (the largest gap the strapdown-rs simulator accepts), trim incomplete rows from the ends, and drop any segment shorter than 300~s.
 \item Download the three map tiles for the segment's bounding box, padded by a margin, through PyGMT \citep{wessel2019gmt}.
 \end{enumerate}

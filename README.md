@@ -43,8 +43,9 @@ These are the parameters of the published release; with them the trajectories an
 `segments.json` come out byte-identical to `processed.zip`. Per recording: GNSS from
 `LocationGps.csv` (falling back to `Location.csv`), specific force from
 `TotalAcceleration.csv` (or `Accelerometer.csv` + `Gravity.csv` on iOS), an outer join on UTC
-time, rows before the first fix dropped, 0.1 s bin means, a split wherever the inertial columns
-are empty for more than 5 s, and segments under 300 s dropped. `--getmaps` downloads the map
+time, rows before the first fix dropped, 0.1 s bin means stamped at the end of the bin, each fix
+moved to the row nearest the time it was taken, a split wherever the inertial columns are empty
+for more than 5 s, and segments under 300 s dropped. `--getmaps` downloads the map
 tiles with [PyGMT](https://www.pygmt.org) and needs the `maps` extra
 (`pip install "memsnav[maps]"`) and the GMT library; nothing else does.
 
@@ -71,6 +72,11 @@ attitude: `qw`, `qx`, `qy`, `qz`, `roll`, `pitch`, `yaw`; specific force `acc_*`
 including gravity); angular rate `gyro_*` (rad/s); magnetic field `mag_*` (µT, OS-calibrated);
 OS gravity `grav_*` (m/s²); `pressure` (hPa) and `relativeAltitude` (m). Body axes are the
 phone's. Rows without a GNSS fix carry NaN in the GNSS columns.
+
+A row's `time` is the **end** of its 0.1 s bin. The GNSS columns hold a fix as it was received,
+on the row nearest the time it was taken, so within 0.05 s of it (0.1 s for a recording's first
+fix). Every other column is the mean over the 0.1 s before `time`. The raw files keep each
+sample's own timestamp.
 
 ## Privacy
 
