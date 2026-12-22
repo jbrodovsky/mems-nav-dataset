@@ -52,7 +52,7 @@ Still to do by hand:
 
 ## 3. Ethics and privacy (author confirmation needed)
 
-- Most drives start and end at the same few places (for example around 40.10 N, 75.29 W, and 40.03 N, 75.22 W). Those are probably residences of the authors or volunteers. DiB requires explicit attention to identifiable location data. Consider trimming the first and last few hundred metres of every trace in the processed **and** raw files, or document consent for publishing them as they are.
+- Most drives start and end at the same few places. Those are probably residences of the authors or volunteers. DiB requires explicit attention to identifiable location data. Consider trimming the first and last few hundred metres of every trace in the processed **and** raw files, or document consent for publishing them as they are.
 - `Metadata.csv` carries an application-generated `device id` (8 distinct values for 7 models). The release replaces it with `device-NN` (see section 2).
 - Volunteer consent and IRB status are unknown to me.
 
