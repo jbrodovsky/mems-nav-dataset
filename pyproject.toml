@@ -15,7 +15,8 @@ dependencies = [
     "matplotlib>=3.10.8",
     "numpy>=2.4.0",
     "pandas>=2.3.3",
-    # cartopy warps the OSM tiles with scipy and does not depend on it itself.
+    # Rotations in `memsnav preprocess`. cartopy also warps the OSM tiles with scipy and does not
+    # depend on it itself.
     "scipy>=1.16.3",
     "tqdm>=4.67.1",
 ]

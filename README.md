@@ -42,11 +42,12 @@ memsnav preprocess -i data/raw -o data/processed -f 10 -b 1.5 --margin-km 10 \
 These are the parameters of the published release; with them the trajectories and
 `segments.json` come out byte-identical to `processed.zip`. Per recording: GNSS from
 `LocationGps.csv` (falling back to `Location.csv`), specific force from
-`TotalAcceleration.csv` (or `Accelerometer.csv` + `Gravity.csv` on iOS), an outer join on UTC
-time, rows before the first fix dropped, 0.1 s bin means stamped at the end of the bin, each fix
-moved to the row nearest the time it was taken, a split wherever the inertial columns are empty
-for more than 5 s, and segments under 300 s dropped. `--getmaps` downloads the map
-tiles with [PyGMT](https://www.pygmt.org) and needs the `maps` extra
+`TotalAcceleration.csv` (or `Accelerometer.csv` + `Gravity.csv` on iOS), an iPhone's attitude
+turned into the frame Android uses, an outer join on UTC time, rows before the first fix
+dropped, 0.1 s bin means stamped at the end of the bin, each fix moved to the row nearest the time
+it was taken, a split wherever the inertial columns are empty for more than 5 s, and segments
+under 300 s dropped. `--getmaps` downloads the map tiles with
+[PyGMT](https://www.pygmt.org) and needs the `maps` extra
 (`pip install "memsnav[maps]"`) and the GMT library; nothing else does.
 
 ## Layout
@@ -68,15 +69,35 @@ simulator replays every trajectory as is (the specific force is ENU: pass `--enu
 
 `time` (UTC); GNSS: `latitude`, `longitude` (degrees), `altitude` (m), `speed` (m/s), `bearing`
 (degrees), `horizontalAccuracy`, `verticalAccuracy`, `speedAccuracy`, `bearingAccuracy`;
-attitude: `qw`, `qx`, `qy`, `qz`, `roll`, `pitch`, `yaw`; specific force `acc_*` (m/s²,
-including gravity); angular rate `gyro_*` (rad/s); magnetic field `mag_*` (µT, OS-calibrated);
-OS gravity `grav_*` (m/s²); `pressure` (hPa) and `relativeAltitude` (m). Body axes are the
-phone's. Rows without a GNSS fix carry NaN in the GNSS columns.
+attitude: `qw`, `qx`, `qy`, `qz` and `roll`, `pitch`, `yaw` (rad), see [below](#attitude);
+specific force `acc_*` (m/s², including gravity); angular rate `gyro_*` (rad/s); magnetic field
+`mag_*` (µT, OS-calibrated); OS gravity `grav_*` (m/s²); `pressure` (hPa) and `relativeAltitude`
+(m). Body axes are the phone's. Rows without a GNSS fix carry NaN in the GNSS columns.
 
 A row's `time` is the **end** of its 0.1 s bin. The GNSS columns hold a fix as it was received,
 on the row nearest the time it was taken, so within 0.05 s of it (0.1 s for a recording's first
 fix). Every other column is the mean over the 0.1 s before `time`. The raw files keep each
 sample's own timestamp.
+
+### Attitude
+
+- **Frame and direction.** The quaternion is scalar first, has unit length and rotates a vector
+  *from* the phone's axes *into* east-north-up: `v_enu = R(q) v_phone`. `q` and `-q` are the same
+  attitude, and the sign can change from one row to the next.
+- **Angles.** They describe the same rotation, `R = Rz(-yaw) Rx(-pitch) Ry(roll)`. So `yaw` is the
+  heading of the phone's y axis (its top edge), clockwise from north, `pitch` is negative when that
+  edge is raised, and `roll` is positive when the right edge is lowered. Near a pitch of ±90°, as in
+  many of the recordings, roll and yaw are not separately defined: use the quaternion.
+- **North.** Magnetic north on Android and true north on an iPhone, according to
+  [Sensor Logger's documentation](https://github.com/tszheichoi/awesome-sensor-logger/blob/main/CROSSPLATFORM.md).
+  The iPhone trajectories are `2025-06-27_11-54-35`, `2025-07-08_14-12-53`, `2025-09-26_19-03-38`
+  and `2025-09-27_18-10-16`.
+- **Accuracy.** The heading is poor on both platforms: typically tens of degrees off, and drifting
+  by more than 90° within some drives. Don't use it as a reference.
+- **Raw files.** `Orientation.csv` keeps the phone's own frame, which is north-west-up on an iPhone.
+  Its `yaw` is therefore the heading of the phone's x axis. In `2025-06-25_10-24-35`, the only iPhone
+  recording made with the app's "Standardise Units & Frames" setting off, `yaw`, `pitch` and the
+  accelerometer and gravity files also have the opposite sign.
 
 ## Privacy
 

@@ -102,6 +102,7 @@ Numbers written literally in the prose, and their sources:
 | 13 of 27 trajectories | `tables/devices.tex` |
 | 999 m sentinel threshold | chosen by me |
 | 0.002° cells, 15 m/s | chosen by me, defined in `build.py` |
+| heading error of about 50°, changing by more than 90° (Limitations) | a one-off check of the relabelled 10 Hz data, not in `build.py`: the turn that best fits the IMU's horizontal velocity changes over 5 s to those of the GNSS, per 5-minute window, at the GNSS lag that fits each recording best. Median absolute turn 51° on iPhones (116 windows, 4 recordings) and 55° on Android (118 windows, 15 recordings), counting windows with a normalized correlation above 0.6 |
 | 56 and 60 Hz | `tables/channels.tex` |
 
 ## 6. References to verify
