@@ -1,5 +1,12 @@
 # MEMS-Nav
 
+<p align="center">
+  <a href="https://github.com/jbrodovsky/mems-nav-dataset/actions/workflows/python.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/jbrodovsky/mems-nav-dataset/python.yml?branch=main&style=flat-square&logo=github&label=CI"></a>
+  <a href="pyproject.toml"><img alt="Python 3.13 or newer" src="https://img.shields.io/badge/python-3.13%2B-3776AB?style=flat-square&logo=python&logoColor=white"></a>
+  <a href="LICENSE"><img alt="code: MIT" src="https://img.shields.io/badge/code-MIT-blue?style=flat-square"></a>
+  <a href="LICENSE-DATA"><img alt="data: CC BY 4.0" src="https://img.shields.io/badge/data-CC%20BY%204.0-blue?style=flat-square"></a>
+</p>
+
 Long road drives recorded with the inertial, magnetic, barometric and GNSS sensors of ordinary
 smartphones, for research on navigation when satellite positioning is degraded or absent.
 
