@@ -127,9 +127,11 @@ article and the Zenodo record; see `CITATION.cff`.
 ## Development
 
 ```bash
-uv sync
-uv run ruff check && uv run ruff format --check && uv run pytest -q
+just ci   # what CI runs: uv sync, ruff (lint and format), pytest
 ```
+
+[`just`](https://github.com/casey/just) is the task runner; run it with no arguments to list the
+recipes.
 
 Building a release:
 
