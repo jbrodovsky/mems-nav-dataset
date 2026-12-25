@@ -62,7 +62,6 @@ FAMILY_OF_MODEL = {
     "Pixel 9 Pro": "Pixel 9 Pro / Pro XL",
     "Pixel 9 Pro XL": "Pixel 9 Pro / Pro XL",
     "SM-S921U": "Samsung SM-S921U",
-    "SM-A146U": "Samsung SM-A146U",
     "iPhone 12 mini": "iPhone 12/13 mini",
     "iPhone 13 mini": "iPhone 12/13 mini",
 }
@@ -70,13 +69,12 @@ FAMILIES = (
     "Pixel 6a",
     "Pixel 9 Pro / Pro XL",
     "Samsung SM-S921U",
-    "Samsung SM-A146U",
     "iPhone 12/13 mini",
 )
 FAMILY_COLOR = dict(
-    zip(FAMILIES, ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"), strict=True)
+    zip(FAMILIES, ("#2a78d6", "#eb6834", "#1baf7a", "#e87ba4"), strict=True)
 )
-FAMILY_STYLE = dict(zip(FAMILIES, ("-", "--", "-.", ":", (0, (5, 1, 1, 1))), strict=True))
+FAMILY_STYLE = dict(zip(FAMILIES, ("-", "--", "-.", (0, (5, 1, 1, 1))), strict=True))
 
 
 # --------------------------------------------------------------------------------------------
@@ -602,16 +600,10 @@ def main() -> None:
     excluded = seg[seg["status"] != "kept"]
     span = inventory.groupby("recording")["span_s"].max()
     recorded = recordings[recordings["recording"].isin(span.dropna().index)]
-    bad = traj.loc["2025-06-14_21-17-02"]
-    bad_raw = pd.read_csv(RAW / "2025-06-14_21-17-02" / "Location.csv")
-    bad_dt = bad_raw["seconds_elapsed"].diff().dropna()
     pinned_raw = {
         r: float(np.mean((n.max() - n) * MGAL_PER_MPS2 < PINNED_TOLERANCE_MGAL))
         for r, n in norms.items()
     }
-    pinned_raw_pixel_apple_s24 = [
-        v for r, v in pinned_raw.items() if families[r] != "Samsung SM-A146U"
-    ]
     maxima = {f: [norms[r].max() for r in used if families[r] == f] for f in FAMILIES}
     geo = stats.geostats()
     no_baro = [
@@ -669,22 +661,12 @@ def main() -> None:
         "AltMax": f"{traj['alt_max'].max():.0f}",
         "IosBaroFraction": f"{100 * (ios['baro_rows'] / ios['rows']).median():.0f}",
         "AndroidBaroFraction": f"{100 * (android['baro_rows'] / android['rows']).median():.0f}",
-        "BadFixes": str(int(bad["fixes"])),
-        "BadRawFixes": str(len(bad_raw)),
-        "BadSpan": f"{bad['span_s']:.0f}",
-        "BadFixRate": f"{bad['fix_rate_hz']:.2f}",
-        "BadHacc": f"{bad['h_acc']:.1f}",
-        "BadSentinels": str(int(bad["sentinels"])),
-        "BadHaccMax": thousands(bad_raw["horizontalAccuracy"].max()),
-        "BadMaxGap": f"{bad_dt.max():.1f}",
         "SentinelTrajectories": str(int((traj["sentinels"] > 0).sum())),
         "SentinelTotal": str(int(traj["sentinels"].sum())),
         "GravPixel": f"{np.median(maxima['Pixel 6a'] + maxima['Pixel 9 Pro / Pro XL']):.6f}",
         "GravSamsungApple": f"{np.median(maxima['Samsung SM-S921U'] + maxima['iPhone 12/13 mini']):.6f}",
-        "GravAfourteen": f"{np.median(maxima['Samsung SM-A146U']):.6f}",
-        "GravRawPinnedMin": f"{100 * min(pinned_raw_pixel_apple_s24):.1f}",
+        "GravRawPinnedMin": f"{100 * min(pinned_raw.values()):.1f}",
         "GravRawPinnedRecordings": str(sum(v == 1.0 for v in pinned_raw.values())),
-        "GravAfourteenPinned": f"{100 * pinned_raw[[r for r in used if families[r] == 'Samsung SM-A146U'][0]]:.1f}",
         "GravTenHzPinnedMedian": f"{100 * traj['grav_10hz_pinned'].median():.0f}",
         "HardIronCount": str(len(offsets)),
         "HardIronMin": f"{min(offsets.values()):.0f}",
@@ -707,20 +689,13 @@ def main() -> None:
         macros[f"{tag}Median"] = fmt_error(cell["h_median"]).replace("~km", "~km")
         macros[f"{tag}N"] = str(cell["n"])
         macros[f"{tag}VMedian"] = fmt_error(cell["v_median"])
-    bad_stem = "2025-06-14_21-17-02"
     for filt in ("ekf", "ukf"):
         perf = stats.performance(filt, "truth")["RMSE Horizontal Error (m)"]
-        macros[f"{filt.capitalize()}FullBad"] = f"{perf[bad_stem]:.0f}"
-        macros[f"{filt.capitalize()}FullMaxOthers"] = f"{perf.drop(bad_stem).max():.1f}"
+        macros[f"{filt.capitalize()}FullMax"] = f"{perf.max():.1f}"
     missing = sorted(
         set(traj.index) - set(stats.performance("rbpf", "degraded").index)
     )
     macros["RbpfDegradedMissing"] = ", ".join(tex_escape(m) for m in missing)
-    a14 = [r for r in used if families[r] == "Samsung SM-A146U"][0]
-    a14_deficit = (norms[a14].max() - norms[a14]) * MGAL_PER_MPS2
-    macros["GravAfourteenMedianDeficit"] = f"{np.median(a14_deficit):.0f}"
-    macros["GravAfourteenPfiveDeficit"] = f"{np.percentile(a14_deficit, 5):.0f}"
-    macros["GravAfourteenPninetyfiveDeficit"] = f"{np.percentile(a14_deficit, 95):.0f}"
     altitude = altitude_offsets(traj)
     ios_cells, ios_median, ios_low, ios_high = altitude["iPhone 12/13 mini"]
     macros["AltIosCells"] = thousands(ios_cells)
