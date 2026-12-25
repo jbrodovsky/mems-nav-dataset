@@ -39,6 +39,8 @@ memsnav fetch all --dest data                 # everything, as the paper's build
 (`src/memsnav/manifest.json`), refuses a mismatch, and skips archives it has already unpacked.
 `--flat` unpacks straight into `--dest` instead of a per-kind sub-directory.
 
+The raw recordings start and end a few kilometres into each drive: see [Privacy](#privacy).
+
 ## Rebuilding the processed data
 
 ```bash
@@ -111,7 +113,22 @@ sample's own timestamp.
 The release is built by `memsnav package` (`src/memsnav/release.py`), which removes
 volunteers' names and e-mail addresses from `StudyMetadata.json`, replaces the per-install
 `device id` in `Metadata.csv` with a stable pseudonym (`device-01`, ...), and archives only
-Sensor Logger streams. The location traces themselves are published as recorded.
+Sensor Logger streams.
+
+Most drives start or end at someone's home, so the start and the end of every recording are cut off
+first, by `memsnav trim` (`src/memsnav/trim.py`):
+
+- No published position is within 3 km of where its recording started or ended. The cuts are a few
+  kilometres further out than that, by amounts that are drawn from a private key, so that the cuts
+  of several drives don't form a circle around a home.
+- Every sensor is cut at the same two times, because inertial data would lead back to the start.
+- What remains has its real coordinates and timestamps, unchanged, so it still fits on a street map.
+- A recording that never gets far enough from both its ends is withheld.
+- A recording's name still says when it was started, and so about how long the drive took to the
+  first published position.
+
+`memsnav package` accepts only trimmed recordings, and refuses trajectories and maps that were made
+before the trim.
 
 ## Maps
 
@@ -133,12 +150,18 @@ just ci   # what CI runs: uv sync, ruff (lint and format), pytest
 [`just`](https://github.com/casey/just) is the task runner; run it with no arguments to list the
 recipes.
 
-Building a release:
+Building a release from the original recordings, which are only read:
 
 ```bash
+memsnav trim --raw <originals> --out data/raw --key <private key file>
+memsnav preprocess -i data/raw -o data/processed ...   # as above, into an empty directory
 memsnav package --raw data/raw --processed data/processed --benchmark <staged dir> \
     --out release/<version> --release-version <version>
 memsnav verify release/<version>
 ```
+
+The key is any file of random bytes, such as `head -c 32 /dev/urandom | base64` writes. Never publish
+it, and use the same one for every release: two releases with different cuts show more together than
+either alone.
 
 strapdown-rs's `just dataset-benchmark` stages the benchmark directory.

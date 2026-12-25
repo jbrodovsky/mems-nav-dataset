@@ -731,7 +731,9 @@ def main() -> None:
     macros["AltAndroidMaxOffset"] = f"{max(android_offsets):.0f}"
     numbers(macros)
     inventory.to_csv(HERE / "raw_inventory.csv", index=False)
-    traj.drop(columns=["device_id"]).to_csv(HERE / "trajectory_stats.csv")
+    # The extremes of a track can be where it starts or ends, so they stay out of the repository.
+    private = ["device_id", "lat_min", "lat_max", "lon_min", "lon_max"]
+    traj.drop(columns=private).to_csv(HERE / "trajectory_stats.csv")
     print("wrote scripts/raw_inventory.csv, scripts/trajectory_stats.csv")
 
 
