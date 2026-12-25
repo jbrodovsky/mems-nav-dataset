@@ -1,8 +1,7 @@
 cff-version: 1.2.0
 title: 'MEMS-Nav: smartphone inertial, magnetic, barometric and GNSS recordings for navigation research'
 message: >-
-  If you use these data, please cite the Zenodo record below and the data article in
-  paper/.
+  If you use these data, please cite the Zenodo record below.
 type: dataset
 authors:
   - family-names: Brodovsky

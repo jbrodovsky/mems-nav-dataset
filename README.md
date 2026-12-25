@@ -22,7 +22,7 @@ smartphones, for research on navigation when satellite positioning is degraded o
 
 The data are on Zenodo (DOI pending). This repository holds the code that downloads them,
 rebuilds the processed tier from the raw one and packages a release (`memsnav`), together with
-the data article (`paper/`). It holds no data itself, so it is small enough to clone, vendor or
+a white paper that describes them (`paper/`). It holds no data itself, so it is small enough to clone, vendor or
 depend on.
 
 ## Getting the data
@@ -138,8 +138,8 @@ Magnetic Anomaly Map. Cite those sources if you use the tiles.
 
 ## Licence and citation
 
-Data and the paper: CC BY 4.0 (`LICENSE-DATA`). Code: MIT (`LICENSE`). Please cite the data
-article and the Zenodo record; see `CITATION.cff`.
+Data and the paper: CC BY 4.0 (`LICENSE-DATA`). Code: MIT (`LICENSE`). Please cite the
+Zenodo record; see `CITATION.cff`.
 
 ## Development
 

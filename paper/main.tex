@@ -1,61 +1,49 @@
-\documentclass[preprint,12pt,authoryear]{elsarticle}
+\documentclass[11pt]{article}
 
+\usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[authoryear,round]{natbib}
 \usepackage{amsmath}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{caption}
+\captionsetup[table]{position=above,skip=6pt}
 \usepackage{makecell}
 \usepackage{tabularx}
 \usepackage{array}
-\usepackage{longtable}
 \usepackage{microtype}
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage[capitalise,noabbrev]{cleveref}
-\pdfstringdefDisableCommands{\def\corref#1{}}
 \emergencystretch=2em
 
 \input{tables/numbers.tex}
 
 % Visible placeholder for anything the authors still have to supply. Every use is listed in
-% NOTES.md; a submission must not contain one.
+% NOTES.md; the published version must not contain one.
 \newcommand{\todo}[1]{\textbf{\textcolor{red}{[TODO: #1]}}}
-
-\journal{Data in Brief}
 
 \begin{document}
 
-\begin{frontmatter}
-
-\title{MEMS-Nav: \numTotalHours\texorpdfstring{~}{ }hours of synchronized smartphone inertial, GNSS, barometric and magnetic recordings from road vehicles for research on GNSS-degraded navigation}
-
-\author[tu]{James Brodovsky\corref{cor1}}
-\ead{jbrodovsky@temple.edu}
-\author[tu]{Philip Dames}
-\cortext[cor1]{Corresponding author.}
-\affiliation[tu]{organization={Temple University}, addressline={[TODO: department]},
-  city={Philadelphia}, state={PA}, postcode={19122}, country={USA}}
+\title{MEMS-Nav: \numTotalHours\texorpdfstring{~}{ }hours of smartphone inertial, GNSS, barometric and magnetic recordings from road vehicles}
+\author{James Brodovsky \and Philip Dames}
+\date{Dataset version 1.0.0}
+\maketitle
 
 \begin{abstract}
-\input{sections/abstract}
+\noindent\input{sections/abstract}
 \end{abstract}
 
-\begin{keyword}
-Inertial navigation \sep MEMS inertial measurement unit \sep Smartphone sensors \sep GNSS degradation \sep Sensor fusion \sep Kalman filter \sep Geophysical navigation \sep Magnetometer
-\end{keyword}
-
-\end{frontmatter}
-
-\input{sections/specifications}
-\input{sections/value}
 \input{sections/background}
+\input{sections/glance}
 \input{sections/description}
 \input{sections/methods}
 \input{sections/limitations}
 \input{sections/statements}
 
-\bibliographystyle{elsarticle-harv}
+\bibliographystyle{plainnat}
 \bibliography{references}
 
 \end{document}

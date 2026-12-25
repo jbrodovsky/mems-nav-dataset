@@ -1,15 +1,21 @@
-\section*{Ethics statement}
+\section{Privacy}
+\label{sec:privacy}
 
-The data were recorded by the authors and by volunteers driving on public roads. No human-subject experiment was performed and no data on third parties were collected. The recordings contain no audio, images or personal identifiers, and the location traces don't show where a drive started or ended. The application-generated device identifier in \texttt{Metadata.csv} is replaced in the release by a pseudonym (\texttt{device-01}, \texttt{device-02}, \ldots) that still distinguishes the phones, and the names and e-mail addresses that Sensor Logger's study form stored in \texttt{StudyMetadata.json} are removed. Most drives start or end at a residence. \texttt{memsnav trim} therefore removes the start and the end of every recording, from all sensors, so that no released position lies within 3~km of where its recording started or ended. The exact cuts depend on a private random key, so that the cuts of several drives do not outline a residence. The remaining coordinates and timestamps are unchanged, and recordings too short to be cut in this way are withheld. \todo{confirm the volunteers' written consent to publication; confirm whether Temple University's IRB determined this not to be human-subjects research.} The authors have read and follow the ethical requirements for publication in Data in Brief and confirm that the current work does not involve human subjects, animal experiments, or any data collected from social media platforms.
+Most drives start or end at a residence. The release is therefore prepared as follows.
+\begin{itemize}
+\item \texttt{memsnav trim} removes the start and the end of every recording, from all sensors, so that no released position lies within 3~km of where its recording started or ended. The exact cuts depend on a private random key, so that the cuts of several drives do not outline a residence.
+\item Recordings too short to be cut in this way are withheld. There are two.
+\item The remaining coordinates and timestamps are unchanged, so the tracks still fit on a street map.
+\item The device identifier in \texttt{Metadata.csv} is replaced by a pseudonym (\texttt{device-01}, \texttt{device-02}, \ldots) that still distinguishes the phones.
+\item The names and e-mail addresses that Sensor Logger's study form stored in \texttt{StudyMetadata.json} are removed.
+\end{itemize}
+The recordings contain no audio or images.
 
-\section*{CRediT authorship contribution statement}
+\section{Availability}
+\label{sec:availability}
 
-\textbf{James Brodovsky:} Conceptualization, Methodology, Software, Investigation, Data curation, Formal analysis, Visualization, Writing -- original draft. \textbf{Philip Dames:} Supervision, Writing -- review \& editing. \todo{confirm roles, including any funding acquisition.}
+The data are on Zenodo (\todo{Zenodo DOI}) under CC BY 4.0. The map tiles remain subject to their originators' terms (\Cref{sec:maps}). \texttt{memsnav}, the scripts that generate every table, figure and number in this paper, and the paper itself are at \url{https://github.com/jbrodovsky/mems-nav-dataset}. The simulator is at \url{https://github.com/jbrodovsky/strapdown-rs}. Please cite the Zenodo record.
 
 \section*{Acknowledgements}
 
-The authors thank Beth Brodovsky, Jeremy Brodovsky, Monica Brodovsky, Bill Siegl and Alkesh Kumar Srivastava for their help in recording the drives. \todo{funding statement, or ``This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.''}
-
-\section*{Declaration of competing interests}
-
-The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. \todo{confirm.}
+The authors thank Beth Brodovsky, Jeremy Brodovsky, Monica Brodovsky, Bill Siegl and Alkesh Kumar Srivastava for their help in recording the drives.

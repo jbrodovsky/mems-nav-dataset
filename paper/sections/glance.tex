@@ -1,0 +1,33 @@
+\section{The dataset at a glance}
+\label{sec:glance}
+
+\begin{table}[ht]
+\centering
+\caption{What the dataset contains and where to get it.}
+\label{tab:glance}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Raw recordings & \numRawRecordings{}, from \numRawFirst{} to \numRawLast{}; every sensor at the rate the phone delivered it \\
+Trajectories & \numTrajectories{}, synchronized at 10~Hz; \numTotalHours~h and \numTotalKm~km \\
+Phones & \numDevices{} models: Google Pixel 6a, Pixel 9 Pro and Pixel 9 Pro XL; Samsung SM-S921U; Apple iPhone 12 mini and iPhone 13 mini \\
+Sensors & Accelerometer, gyroscope, magnetometer, barometer, GNSS fixes, and the operating system's gravity and attitude estimates \\
+Maps & Relief, free-air gravity anomaly and magnetic anomaly around each trajectory \\
+Baselines & Three filters, with every GNSS fix and with one corrupted fix per minute \\
+Area & Public roads in the north-eastern United States \\
+Formats & CSV, NetCDF (maps), JSON (segmentation manifest), TOML (benchmark scenarios) \\
+Position reference & The phone's own GNSS. There is no independent ground truth (\Cref{sec:limitations}) \\
+Data & Zenodo, \todo{Zenodo DOI}, CC BY 4.0 \\
+Code & \url{https://github.com/jbrodovsky/mems-nav-dataset}, MIT \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\Cref{tab:glance} summarizes the dataset. It is meant for work such as the following.
+\begin{itemize}
+\item \textbf{Inertial error over long outages.} One trajectory lasts up to \numMaxHours~h and \numMaxKm~km, so the error of consumer sensors can be studied over minutes to hours.
+\item \textbf{Comparisons between phones.} Android phones and iPhones were recorded with the same application and are processed into one column layout.
+\item \textbf{Other processing.} The raw streams are kept, with the uncalibrated ones where the phone provided them, so nobody has to inherit our resampling, synchronization or calibration.
+\item \textbf{Repeatable GNSS degradation.} The open-source simulator strapdown-rs \citep{strapdown-rs} replays every trajectory. It can withhold GNSS fixes or corrupt them from a seeded configuration file, and \Cref{sec:benchmark} gives baselines to compare with.
+\end{itemize}
+It is \emph{not} suited to gravity or magnetic anomaly navigation from the phones' own sensors, although it includes the maps. \Cref{sec:gravity,sec:magnetometer} show why.

@@ -13,7 +13,7 @@ upload time, so a re-release cannot quietly drop one of the checks:
 * **Anything that is not a recording.** Only `*.csv` and `StudyMetadata.json` are archived; a
   stray export zip left inside a recording directory is reported and skipped.
 * **Empty recordings are kept, and named.** A directory with no sensor data (only
-  `Metadata.csv` and an empty `Annotation.csv`) is still archived: the data article counts
+  `Metadata.csv` and an empty `Annotation.csv`) is still archived: the white paper counts
   every recording made, including the one that holds nothing, and its numbers must be
   rebuildable from the release.
 * **The synthetic arm.** strapdown-rs replaces the phone's gravity and magnetometer columns

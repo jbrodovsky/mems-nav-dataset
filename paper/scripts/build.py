@@ -1,4 +1,4 @@
-"""Build every table, figure and in-text number of the MEMS-Nav data article.
+"""Build every table, figure and in-text number of the MEMS-Nav white paper.
 
 Run from the repository root, against a fetched (or locally packaged) release::
 
@@ -10,7 +10,7 @@ laid out as ``memsnav fetch all`` unpacks a release:
 
 - ``raw/<recording>/``: the Sensor Logger exports, one directory per recording
 - ``processed/*.csv``: the 10 Hz trajectories with the phones' own gravity and magnetometer
-  channels -- the files this article describes -- and ``processed/segments.json``, which
+  channels -- the files this paper describes -- and ``processed/segments.json``, which
   recording each was cut from
 - ``processed/<stem>_relief.nc``: the relief tile drawn under the tracks
 - ``benchmark/dataset_summary.csv``: per-trajectory distance and duration
@@ -36,6 +36,7 @@ import matplotlib.pyplot as plt
 import netCDF4
 import numpy as np
 import pandas as pd
+from matplotlib.ticker import LogLocator, NullFormatter
 
 sys.dont_write_bytecode = True
 
@@ -54,9 +55,10 @@ GNSS_COLUMNS = ("horizontalAccuracy", "verticalAccuracy", "speedAccuracy")
 MGAL_PER_MPS2 = 1e5
 PINNED_TOLERANCE_MGAL = 1.0
 RATE_PROBE_ROWS = 200_000
+EXAMPLE_DRIVE = "2025-07-31_23-36-03"
 
 # Device families, in a fixed order that also fixes their colour (validated categorical
-# slots 1-5 of the reference palette; every series also carries its own marker/line style).
+# slots of the reference palette; every series also carries its own marker/line style).
 FAMILY_OF_MODEL = {
     "Pixel 6a": "Pixel 6a",
     "Pixel 9 Pro": "Pixel 9 Pro / Pro XL",
@@ -71,9 +73,7 @@ FAMILIES = (
     "Samsung SM-S921U",
     "iPhone 12/13 mini",
 )
-FAMILY_COLOR = dict(
-    zip(FAMILIES, ("#2a78d6", "#eb6834", "#1baf7a", "#e87ba4"), strict=True)
-)
+FAMILY_COLOR = dict(zip(FAMILIES, ("#2a78d6", "#eb6834", "#1baf7a", "#e87ba4"), strict=True))
 FAMILY_STYLE = dict(zip(FAMILIES, ("-", "--", "-.", (0, (5, 1, 1, 1))), strict=True))
 
 
@@ -433,7 +433,7 @@ def table_benchmark() -> dict[str, dict[str, float]]:
 
 
 def figure_tracks(traj: pd.DataFrame) -> None:
-    """All 27 GNSS tracks over the shaded relief tiles shipped with them, by device family."""
+    """All GNSS tracks over the shaded relief tiles shipped with them, by device family."""
     fig, ax = plt.subplots(figsize=(bf.WIDTH_IN, 3.3), constrained_layout=True)
     for stem in traj.index:
         with netCDF4.Dataset(RELEASE / f"{stem}_relief.nc") as data:
@@ -556,6 +556,77 @@ def figure_gravity(norms: dict[str, np.ndarray], families: dict[str, str]) -> No
     save(fig, "fig_gravity_norm")
 
 
+def figure_drive(stem: str) -> None:
+    """What one drive looks like: speed, height, magnetic field and specific force over time."""
+    drive = pd.read_csv(RELEASE / f"{stem}.csv")
+    time = pd.to_datetime(drive["time"], format="ISO8601", utc=True)
+    hours = (time - time.iloc[0]).dt.total_seconds() / 3600.0
+    fixes = drive["latitude"].notna()
+    second = np.floor(hours * 3600.0)
+
+    def intensity(prefix: str) -> pd.Series:
+        columns = [f"{prefix}_{axis}" for axis in "xyz"]
+        return np.sqrt((drive[columns] ** 2).sum(axis=1)).groupby(second).mean()
+
+    barometer = drive["relativeAltitude"]
+    first = drive.index[fixes & barometer.notna()][0]
+    barometer = barometer - barometer[first] + drive["altitude"][first]
+
+    blue, orange = FAMILY_COLOR["Pixel 6a"], FAMILY_COLOR["Pixel 9 Pro / Pro XL"]
+    fig, axes = plt.subplots(4, 1, figsize=(bf.WIDTH_IN, 5.0), constrained_layout=True, sharex=True)
+    axes[0].plot(hours[fixes], drive["speed"][fixes] * 3.6, color=blue)
+    axes[0].set_title("(a) GNSS speed (km/h)", loc="left")
+    axes[1].plot(hours[fixes], drive["altitude"][fixes], color=blue, label="GNSS")
+    axes[1].plot(
+        hours, barometer, color=orange, linestyle="--", label="Barometer, set to the first fix"
+    )
+    axes[1].set_title("(b) Height (m)", loc="left")
+    axes[1].legend(loc="best", frameon=False, ncol=2)
+    for ax, prefix, title in (
+        (axes[2], "mag", r"(c) Magnetic field, magnitude ($\mu$T, 1 s means)"),
+        (axes[3], "acc", r"(d) Specific force, magnitude (m/s$^2$, 1 s means)"),
+    ):
+        values = intensity(prefix)
+        ax.plot(values.index / 3600.0, values, color=blue, linewidth=0.6)
+        ax.set_title(title, loc="left")
+    axes[-1].set_xlabel("Time since the start of the trajectory (h)")
+    axes[-1].set_xlim(0, hours.iloc[-1])
+    save(fig, "fig_drive")
+
+
+def figure_errors() -> None:
+    """Horizontal RMSE of every trajectory, by filter, with full and with degraded GNSS."""
+    fig, axes = plt.subplots(1, 2, figsize=(bf.WIDTH_IN, 2.0), constrained_layout=True, sharey=True)
+    rows = range(len(stats.FILTERS))
+    for ax, (scenario, title) in zip(
+        axes,
+        (("truth", "(a) Every fix"), ("degraded", "(b) One corrupted fix per minute")),
+        strict=True,
+    ):
+        for row, filt in zip(rows, stats.FILTERS, strict=True):
+            errors = np.sort(stats.performance(filt, scenario)["RMSE Horizontal Error (m)"])
+            offsets = 0.22 * np.resize([-1.0, 0.0, 1.0], errors.size)
+            ax.scatter(
+                errors,
+                row + offsets,
+                s=16,
+                color=FAMILY_COLOR["Pixel 6a"],
+                edgecolor="white",
+                linewidth=0.5,
+            )
+            ax.vlines(np.median(errors), row - 0.38, row + 0.38, color=bf.INK, linewidth=1.6)
+        ax.set_xscale("log")
+        ax.set_xlabel("Horizontal RMSE (m)")
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        ax.set_title(title, loc="left")
+        ax.grid(axis="y", visible=False)
+    axes[0].xaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
+    axes[0].xaxis.set_major_formatter("{x:g}")
+    axes[0].set_yticks(list(rows), [stats.FILTER_LABEL[f] for f in stats.FILTERS])
+    axes[0].invert_yaxis()
+    save(fig, "fig_errors")
+
+
 # --------------------------------------------------------------------------------------------
 # Numbers
 
@@ -595,6 +666,8 @@ def main() -> None:
     figure_tracks(traj)
     figure_gnss(traj)
     figure_gravity(norms, families)
+    figure_drive(EXAMPLE_DRIVE)
+    figure_errors()
 
     # ---- numbers quoted in the prose
     excluded = seg[seg["status"] != "kept"]
@@ -653,10 +726,6 @@ def main() -> None:
         "MedianSacc": f"{traj['s_acc'].median():.2f}",
         "HaccMin": f"{traj['h_acc'].min():.1f}",
         "HaccMax": f"{traj['h_acc'].max():.1f}",
-        "LatMin": f"{traj['lat_min'].min():.2f}",
-        "LatMax": f"{traj['lat_max'].max():.2f}",
-        "LonMin": f"{-traj['lon_min'].min():.2f}",
-        "LonMax": f"{-traj['lon_max'].max():.2f}",
         "AltMin": f"{traj['alt_min'].min():.0f}",
         "AltMax": f"{traj['alt_max'].max():.0f}",
         "IosBaroFraction": f"{100 * (ios['baro_rows'] / ios['rows']).median():.0f}",
@@ -692,9 +761,7 @@ def main() -> None:
     for filt in ("ekf", "ukf"):
         perf = stats.performance(filt, "truth")["RMSE Horizontal Error (m)"]
         macros[f"{filt.capitalize()}FullMax"] = f"{perf.max():.1f}"
-    missing = sorted(
-        set(traj.index) - set(stats.performance("rbpf", "degraded").index)
-    )
+    missing = sorted(set(traj.index) - set(stats.performance("rbpf", "degraded").index))
     macros["RbpfDegradedMissing"] = ", ".join(tex_escape(m) for m in missing)
     altitude = altitude_offsets(traj)
     ios_cells, ios_median, ios_low, ios_high = altitude["iPhone 12/13 mini"]

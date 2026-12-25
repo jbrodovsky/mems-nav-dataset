@@ -1,17 +1,17 @@
-\section{Data description}
+\section{What is in it}
 \label{sec:description}
 
-The dataset has three tiers: the raw recordings exactly as the phones exported them, the processed trajectories that most users will start from, and the map tiles and benchmark material that accompany the processed trajectories. \Cref{tab:devices} summarizes the recordings by device and \Cref{fig:tracks} shows where they were made.
+The dataset has three tiers: the raw recordings as the phones exported them, apart from what is removed for privacy (\Cref{sec:privacy}), the processed trajectories that most users will start from, and the map tiles and benchmark material that accompany the processed trajectories. \Cref{tab:devices} summarizes the recordings by device and \Cref{fig:tracks} shows where they were made.
 
 \subsection{Repository layout}
 \label{sec:layout}
 
-The Zenodo record \todo{new Zenodo DOI} holds one zip archive per tier, plus a \texttt{MANIFEST.json} giving every archive's size and MD5 checksum. The companion package \texttt{memsnav} (\url{https://github.com/jbrodovsky/mems-nav-dataset}) downloads them, verifies the checksums and unpacks them: \texttt{memsnav fetch all --dest data} produces the directories named below.
+The Zenodo record \todo{Zenodo DOI} holds one zip archive per tier, plus a \texttt{MANIFEST.json} giving every archive's size and MD5 checksum. The companion package \texttt{memsnav} (\url{https://github.com/jbrodovsky/mems-nav-dataset}) downloads them, verifies the checksums and unpacks them: \texttt{memsnav fetch all -{}-dest data} produces the directories named below.
 
 \begin{itemize}
 \item \texttt{raw\_<recording>.zip}, unpacking to \texttt{raw/<recording>/}: one archive per recording, named by its UTC start time as \texttt{YYYY-MM-DD\_hh-mm-ss}. All \numUtcNamed{} directory names match the epoch timestamp stored in their \texttt{Metadata.csv}. Each directory holds the Sensor Logger CSV exports (\Cref{sec:raw}).
 \item \texttt{processed.zip}, unpacking to \texttt{processed/}: the \numTrajectories{} synchronized 10~Hz trajectories as \texttt{<trajectory>.csv} (\Cref{sec:processed}), a street-map preview of each, and \texttt{segments.json}. A trajectory cut from a recording that had to be split carries a suffix \texttt{\_A}, \texttt{\_B}, \ldots{} in time order. \texttt{segments.json} is the segmentation manifest. It has one entry per recording or segment, giving the source recording, the start and end time in seconds from the start of the recording, the row count, and whether the segment was kept or why it was rejected.
-\item \texttt{maps.zip}, unpacking beside the trajectories in \texttt{processed/}: the map tiles \texttt{<trajectory>\_\{relief,gravity,magnetic\}.nc} cropped to each trajectory (\Cref{sec:maps}). They sit beside the trajectories because that is where the strapdown-rs simulator looks for them.
+\item \texttt{maps.zip}, unpacking beside the trajectories in \texttt{processed/}: three map tiles for each trajectory, named after it with \texttt{\_relief.nc}, \texttt{\_gravity.nc} or \texttt{\_magnetic.nc} at the end, and cropped to each trajectory (\Cref{sec:maps}). They sit beside the trajectories because that is where the strapdown-rs simulator looks for them.
 \item \texttt{benchmark.zip}, unpacking to \texttt{benchmark/}: the scenario configurations and the per-trajectory error summaries behind \Cref{tab:benchmark}.
 \end{itemize}
 
@@ -72,6 +72,15 @@ The attitude quaternion \(q\) is scalar first and has unit length. It rotates ve
 \setlength{\tabcolsep}{3pt}
 \input{tables/trajectories.tex}
 \end{table}
+
+\Cref{fig:drive} shows one trajectory.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_drive.pdf}
+\caption{One processed trajectory, \texttt{2025-07-31\_23-36-03} (Pixel 9 Pro). The barometer's relative altitude is shifted to agree with the first GNSS height.}
+\label{fig:drive}
+\end{figure}
 
 \subsection{Map tiles}
 \label{sec:maps}

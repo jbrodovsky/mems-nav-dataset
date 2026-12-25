@@ -1,9 +1,9 @@
-"""Data root, benchmark loaders and figure style for the data article's build script.
+"""Data root, benchmark loaders and figure style for the white paper's build script.
 
 These were borrowed from strapdown-rs's ``papers/anom_combined/scripts`` (``stats.py`` and
-``build_figures.py``) while the article lived in that repository. They are copied here, cut
-down to what the article uses, and pointed at the release layout instead of strapdown-rs's
-output directories, so the article builds from a downloaded release alone.
+``build_figures.py``) while the paper lived in that repository. They are copied here, cut
+down to what the paper uses, and pointed at the release layout instead of strapdown-rs's
+output directories, so the paper builds from a downloaded release alone.
 
 Data root: the ``MEMSNAV_DATA`` environment variable, defaulting to ``data/`` at the root of
 this repository -- the layout ``memsnav fetch all --dest data`` produces:

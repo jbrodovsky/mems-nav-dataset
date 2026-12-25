@@ -1,38 +1,29 @@
 # Open items for the authors
 
-Status: complete draft for *Data in Brief*. It compiles cleanly (`latexmk -pdf main.tex`: no errors, warnings, undefined references or overfull boxes). It runs to 22 pages in the `elsarticle` 12pt preprint layout, and `texcount` gives about 4,100 words of running text plus 360 words of captions. Every red `[TODO: ...]` in the PDF is listed in section 1, and **none may remain at submission**.
+A plain white paper that goes on Zenodo with the dataset, for the citable DOI. It isn't submitted to a journal. Every
+red `[TODO: ...]` in the PDF is listed in section 1, and none may remain when it is published.
 
-## 1. Placeholders in the manuscript
+## 1. Placeholders and things to confirm
 
-| Where | TODO | Needs |
-|---|---|---|
-| `main.tex` affiliation | `[TODO: department]` | Department name(s) for both authors (Temple University is all that is stated now). |
-| Specifications table, Subject | choose from the Data in Brief subject list | DiB has a fixed subject list; "Engineering" is a guess. |
-| Specifications table, Data collection | describe placement and mounting in the vehicle, and the vehicles used | Not recorded anywhere I could find. Reviewers will ask. |
-| Specifications table, Data accessibility | new Zenodo DOI (twice) | See section 2. |
-| Sec. 2.1 Repository layout | new Zenodo DOI | The layout text now describes what `memsnav package` builds (`raw_<recording>.zip`, `processed.zip`, `maps.zip`, `benchmark.zip`, `MANIFEST.json`). |
-| Sec. 3.1 Collection | how the phones were held; whether that changed during a drive; which vehicles | As above. |
-| Sec. 3.1 Collection | confirm no extra hardware or external reference receiver | I assumed none; nothing in the data suggests one. |
-| Sec. 3.6 Baselines | which measurements each filter consumed; the strapdown-rs commit that produced the benchmark files | The current `core/src/messages.rs` emits barometric relative altitude and a magnetometer yaw at 1 Hz by default. The RBPF uses the barometer as a loop in its mechanization, not as an update. I could not tie the files in `data/output_real2` to a commit. |
-| Sec. 4 Limitations | state what is known about phone placement | |
-| Ethics statement | volunteers' written consent; IRB determination | See section 3. The `device id` field is pseudonymised by `memsnav package`. |
-| CRediT | confirm roles, including funding acquisition | Drafted as JB: everything except supervision; PD: supervision and review. |
-| Acknowledgements | funding statement | The volunteer names are carried over from the IJRR draft. |
-| Competing interests | confirm | Standard "none" wording. |
+| Where | What is needed |
+|---|---|
+| At a glance, Sec. 3.1, Availability | the Zenodo DOI, once it is reserved |
+| Sec. 4.1 Collection | the text says that how each phone was held was not recorded, and that the dataset includes no external reference receiver. Correct it if you know more |
+| Acknowledgements | whether the volunteers want to be named, now that the text says that drives start at residences |
 
 ## 2. Zenodo release (author action)
 
 The release is built by `memsnav package` (`src/memsnav/release.py`), which applies the
 pre-release checks in code:
 
-- all 29 raw recordings, one zip each, **including** the empty `2025-06-13_14-55-15` (the text
-  counts it among the 29 and says it has no data)
+- every trimmed recording, one zip each, **including** the empty `2025-06-13_14-55-15` (the text
+  counts it and says it has no data)
 - only `*.csv` and `StudyMetadata.json` are archived, so the stray (and corrupt) zip in
   `2023-08-06_14-48-05/` is left out
 - `StudyMetadata.json`: **17 files held volunteers' names and e-mail addresses**. Every answer
   except "Type Of Vehicle" is removed
 - `Metadata.csv`: `device id` is replaced by `device-01` ... `device-08`, numbered by first
-  appearance in time order, so `numDeviceIds` is unchanged
+  appearance in time order
 - `processed.zip` is the real arm only; a directory carrying strapdown-rs's `synthetic.json`
   is refused
 - archives are deterministic (sorted members, fixed timestamps), so MD5s reproduce
@@ -41,46 +32,29 @@ Still to do by hand:
 
 - Create the Zenodo record as a **new concept DOI** (dataset), not a new version of the
   preprint record doi:10.5281/zenodo.17582434. Reserve the DOI, write it into
-  `src/memsnav/manifest.json`, `CITATION.cff`, the README and the two placeholders here, then
+  `src/memsnav/manifest.json`, `CITATION.cff`, the README and the placeholders here, then
   upload and publish. Fill `memsnav-preprint` in `references.bib` as well.
-- Licence: CC BY 4.0 for the data (`LICENSE-DATA`), MIT for the code. The Specifications table
-  now says CC BY 4.0.
+- Licence: CC BY 4.0 for the data (`LICENSE-DATA`), MIT for the code.
 - Map tiles are third-party products (SRTM15+, Sandwell et al. free-air anomaly, WDMAM) fetched
   through GMT. Confirm that redistributing the cropped tiles is permitted. If it is not, leave
-  `maps.zip` out of the record (`memsnav preprocess --getmaps` rebuilds them) and edit Sec. 2.1
-  and 2.4.
+  `maps.zip` out of the record (`memsnav preprocess --getmaps` rebuilds them) and edit Sec. 3.1
+  and 3.4.
 
 ## 3. Ethics and privacy (author confirmation needed)
 
-- Most drives start or end at residences. `memsnav trim` now cuts both ends off every recording, and `memsnav package` refuses recordings that haven't been through it. **Everything derived from the recordings predates this and has to be made again**: the processed tier, its maps and street maps, the benchmark, and this article's tables, numbers and other figures. `fig_tracks.pdf` was redrawn from the trimmed recordings and is the only one that is up to date.
-- Two short recordings are withheld, because nothing in them is far enough from both their ends: `2025-06-11_20-34-24` and `2025-06-14_21-17-02`. The second was the only one from the Samsung SM-A146U, so the text on that phone, on poor reception (Sec. 3.3) and on gravity (Sec. 3.4), the device tables and every count need an edit.
-- `Metadata.csv` carries an application-generated `device id` (8 distinct values for 7 models). The release replaces it with `device-NN` (see section 2).
-- Volunteer consent and IRB status are unknown to me.
+- Most drives start or end at residences. `memsnav trim` cuts both ends off every recording, and `memsnav package` refuses recordings that haven't been through it. The processed tier, its maps, the benchmark, and the tables, numbers and figures here were made again from the trimmed recordings.
+- Two short recordings are withheld, because nothing in them is far enough from both their ends: `2025-06-11_20-34-24` and `2025-06-14_21-17-02`. The second was the only usable one from the Samsung SM-A146U.
+- Volunteer consent and any IRB determination are unknown to me. The paper makes no claim about either.
 
 ## 4. Device list (confirm)
 
-The models are as logged: Pixel 6a, Pixel 9 Pro, Pixel 9 Pro XL, SM-S921U, SM-A146U, iPhone 12 mini and iPhone 13 mini. The manuscript names the Samsungs by model code only. If you want marketing names, SM-S921U is (I believe) the US Galaxy S24 and SM-A146U the US Galaxy A14 5G; please verify. The iPhone 12 mini appears under two different app device ids (4 recordings, and 2025-06-26). Say whether that is one phone after a reinstall or two phones. Table 1 groups by model either way.
+The models are as logged: Pixel 6a, Pixel 9 Pro, Pixel 9 Pro XL, SM-S921U, iPhone 12 mini and iPhone 13 mini. The manuscript names the Samsung by its model code only. If you want marketing names, SM-S921U is (I believe) the US Galaxy S24; please verify. The iPhone 12 mini appears under two different app device ids (4 recordings, and 2025-06-26). Say whether that is one phone after a reinstall or two phones. Table 1 groups by model either way.
 
 ## 5. Numbers that differ from the brief, or were not recomputed
 
 Everything in the text comes from `tables/numbers.tex` (generated) or from a source given below. Discrepancies with the brief:
 
-- **2025-06-14_21-17-02.** The brief, and the comment in `conf/ekf_degraded.toml`, give 587 rows and a median advertised horizontal accuracy of 16.2 m. The current files give the following:
-  - 200 fixes in the raw `Location.csv`, 197 in the processed file, over 586 s (0.34 fixes/s, gaps up to 36.6 s)
-  - median horizontal accuracy 12.2 m (11.9 m in the raw file)
-  - 9 fixes at 999 m or worse, up to 1,100 m
-
-  587 is roughly the 1 Hz row count of a 586 s recording, so the old numbers probably come from the 1 Hz pipeline. The text uses the computed values.
-- **Benchmark arm.** The brief points to `data/output/...` (headline: RBPF degraded n=25, median 665 km). `data/output` was run on `data/input`, the synthetic gravity/magnetic arm, with 1,000 RBPF particles. The released data are the phone channels, so Table 4 uses `data/output_real2`, with 2,000 particles per `conf/real/rbpf_*.toml`. The EKF and UKF medians and every full-GNSS number are identical in the two arms. The differences:
-
-  | Quantity | `output_real2` (used) | `output` |
-  |---|---|---|
-  | EKF degraded mean | 611.4 m | 601.7 m |
-  | RBPF degraded n | 26 (missing 2025-07-08_14-12-53) | 25 |
-  | RBPF degraded median | 817.7 km | 664.6 km |
-
-  The release's `benchmark/` is staged from `output_real2`; the synthetic arm is not released.
-- **Gravity norm.** The dissertation says "85% of samples within 1 mGal on the median trajectory". That is reproduced at 10 Hz (85%). At the **raw** rate, though, every sample of every recording except the SM-A146U lies within 1 mGal of the recording maximum (24 of 25 recordings). The text reports both; the 85% figure is an artefact of 0.1 s vector averaging. The dissertation's Pixel constant is 9.810002 m/s²; the median of the raw per-recording maxima here is 9.810004 m/s². The SM-A146U is **not** pinned: its deficit from its maximum has a median of 73 mGal and a 5th–95th percentile range of 22–156 mGal.
+- **Gravity norm.** The dissertation says "85% of samples within 1 mGal on the median trajectory", which is at 10 Hz. At the raw rate every sample is within 1 mGal of its recording's maximum; the 85% is an artefact of averaging vectors over 0.1 s. The text reports both.
 - **Cited from the dissertation, not recomputed:**
   - the 56 µT body-fixed horizontal field
   - the 57% of intensity variance explained by heading
@@ -121,24 +95,7 @@ These were added from memory or from the brief, and need their details checked:
 - The characterizations of other datasets in Background need confirming: which use navigation-grade references, the "last minutes" claim for the aerial and handheld sets, and the "dedicated inertial units" wording for ANSFL and the Yampolsky et al. dataset.
 - Carried-over entries had abstracts, local file paths and URL-form DOIs stripped. `groves` was corrected to the 2nd edition (2013).
 
-## 7. Venue notes
-
-- **Data in Brief.**
-  - **APC: not verified.** Check the current fee and Temple's open-access agreements before submitting.
-  - DiB articles describe data and should not draw conclusions. The baseline subsection is written as validation and reference values, with no claims of superiority. A handling editor may still ask for it to be cut down.
-  - DiB normally expects a "Related research article". The ITM 2026 UKF paper is listed. Confirm that it is acceptable, or use "None".
-  - I did not verify DiB's word limits. The draft has about 4,100 words of text, within the 3,000–4,500 target set for this revision.
-- **MDPI *Data* (fallback).** A Data Descriptor uses Summary, Data Description, Methods and User Notes. The content maps over directly: Specifications and Value become the Summary, and Limitations becomes User Notes.
-- **Problems in the IJRR draft that this draft no longer has:**
-  - the "truth" framing (now "reference", with an explicit no-independent-reference limitation)
-  - the "education" framing
-  - "It's primary contribution it to"
-  - "available upon request"
-  - the attitude-update sign error. The new article does not restate the mechanization equations; it cites Groves (2013) and the software.
-
-## 8. Housekeeping
+## 7. Housekeeping
 
 - `scripts/_shared.py` holds the loaders and matplotlib style that `build.py` used to import from strapdown-rs's `papers/anom_combined/scripts/{stats,build_figures}.py`, cut down to what this article uses and pointed at the release layout.
 - `scripts/raw_inventory.csv` and `scripts/trajectory_stats.csv` are build by-products (per-file rates and spans, and per-trajectory statistics). `device_id` is dropped from the latter.
-
-- **Benchmark provenance.** The benchmark table reads `benchmark/` in the release, staged from strapdown-rs's `data/output_real2` by its `just dataset-benchmark` recipe. Those runs' configurations were not archived (see strapdown-rs `papers/anom_combined/NOTES.md`, item 6). The RBPF particle count is therefore a TODO in the text rather than the 2,000 that `conf/real/` lists.

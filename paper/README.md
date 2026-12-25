@@ -1,11 +1,11 @@
-# MEMS-Nav data article (Data in Brief)
+# MEMS-Nav white paper
 
-The revised MEMS-Nav data paper, retargeted from IJRR to Elsevier *Data in Brief* (fallback: MDPI *Data*).
+It describes the dataset, how it was made and what it can't do. It is published only with the dataset, on Zenodo.
 
 ## Layout
 
-- `main.tex`: `elsarticle` preprint (12pt, author-year natbib), which `\input`s `sections/*.tex` in Data in Brief order
-- `sections/`: abstract, specifications table, value of the data, background, data description, methods, limitations, statements
+- `main.tex`: plain `article` class with author-year natbib; it `\input`s `sections/*.tex`
+- `sections/`: abstract, introduction (`background.tex`), at a glance, contents (`description.tex`), methods, limitations, and privacy, availability and thanks (`statements.tex`)
 - `tables/`: **generated**, do not edit. `numbers.tex` holds one `\num...` macro for every number quoted in the prose
 - `figures/`: **generated**, do not edit
 - `scripts/build.py`: builds `tables/`, `figures/`, `scripts/raw_inventory.csv` and `scripts/trajectory_stats.csv`
@@ -40,5 +40,5 @@ Before the record is published, point `MEMSNAV_DATA` at a directory laid out the
 benchmark). The loaders and the matplotlib style are in `scripts/_shared.py`. The build is
 deterministic: two runs give byte-identical tables and figures.
 
-This article lived in strapdown-rs as `papers/mems_nav_data/` until the dataset moved into
+This paper lived in strapdown-rs as `papers/mems_nav_data/` until the dataset moved into
 this repository.
