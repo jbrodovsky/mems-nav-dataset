@@ -15,7 +15,7 @@ Status: complete draft for *Data in Brief*. It compiles cleanly (`latexmk -pdf m
 | Sec. 3.1 Collection | confirm no extra hardware or external reference receiver | I assumed none; nothing in the data suggests one. |
 | Sec. 3.6 Baselines | which measurements each filter consumed; the strapdown-rs commit that produced the benchmark files | The current `core/src/messages.rs` emits barometric relative altitude and a magnetometer yaw at 1 Hz by default. The RBPF uses the barometer as a loop in its mechanization, not as an update. I could not tie the files in `data/output_real2` to a commit. |
 | Sec. 4 Limitations | state what is known about phone placement | |
-| Ethics statement | volunteers' written consent; IRB determination; trimming trace ends near residences | See section 3. The `device id` field is pseudonymised by `memsnav package`. |
+| Ethics statement | volunteers' written consent; IRB determination | See section 3. The `device id` field is pseudonymised by `memsnav package`. |
 | CRediT | confirm roles, including funding acquisition | Drafted as JB: everything except supervision; PD: supervision and review. |
 | Acknowledgements | funding statement | The volunteer names are carried over from the IJRR draft. |
 | Competing interests | confirm | Standard "none" wording. |
@@ -52,7 +52,8 @@ Still to do by hand:
 
 ## 3. Ethics and privacy (author confirmation needed)
 
-- Most drives start and end at the same few places. Those are probably residences of the authors or volunteers. DiB requires explicit attention to identifiable location data. Consider trimming the first and last few hundred metres of every trace in the processed **and** raw files, or document consent for publishing them as they are.
+- Most drives start or end at residences. `memsnav trim` now cuts both ends off every recording, and `memsnav package` refuses recordings that haven't been through it. **Everything derived from the recordings predates this and has to be made again**: the processed tier, its maps and street maps, the benchmark, and this article's tables, numbers and other figures. `fig_tracks.pdf` was redrawn from the trimmed recordings and is the only one that is up to date.
+- Two short recordings are withheld, because nothing in them is far enough from both their ends: `2025-06-11_20-34-24` and `2025-06-14_21-17-02`. The second was the only one from the Samsung SM-A146U, so the text on that phone, on poor reception (Sec. 3.3) and on gravity (Sec. 3.4), the device tables and every count need an edit.
 - `Metadata.csv` carries an application-generated `device id` (8 distinct values for 7 models). The release replaces it with `device-NN` (see section 2).
 - Volunteer consent and IRB status are unknown to me.
 

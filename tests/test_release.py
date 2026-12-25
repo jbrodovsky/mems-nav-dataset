@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 
 from memsnav.manifest import MANIFEST_NAME, Manifest, verify
 from memsnav.release import anonymize_metadata, anonymize_study, package
+from memsnav.trim import TRIM_RECORD
 
 METADATA_HEADER = (
     "version,device name,recording epoch time,recording time,recording timezone,platform,"
@@ -42,6 +44,13 @@ def _recording(raw: Path, name: str, device: str, study: bool = False) -> Path:
     return path
 
 
+def _trim_record(raw: Path, *names: str) -> None:
+    """Mark recordings as trimmed to the first minute of 2025."""
+    window = [1_735_689_600_000_000_000, 1_735_689_660_000_000_000]
+    record = {"kept": {name: window for name in names}, "withheld": []}
+    (raw / TRIM_RECORD).write_text(json.dumps(record))
+
+
 def _processed(root: Path, synthetic: bool = False) -> Path:
     processed = root / "processed"
     processed.mkdir()
@@ -68,6 +77,7 @@ def inputs(tmp_path):
     empty.mkdir()
     (empty / "Metadata.csv").write_text(_metadata("uuid-c"))
     (empty / "Annotation.csv").write_text("")
+    _trim_record(raw, "2025-01-01_00-00-00", "2025-01-02_00-00-00")
     return raw, _processed(tmp_path)
 
 
@@ -130,6 +140,37 @@ def test_packaging_is_byte_for_byte_reproducible(inputs, tmp_path):
 def test_the_synthetic_arm_is_refused(tmp_path):
     raw = tmp_path / "raw"
     _recording(raw, "2025-01-01_00-00-00", "uuid")
+    _trim_record(raw, "2025-01-01_00-00-00")
     processed = _processed(tmp_path, synthetic=True)
     with pytest.raises(ValueError, match="synthetic"):
+        package(raw, processed, tmp_path / "release", version="1")
+
+
+def test_untrimmed_recordings_are_refused(inputs, tmp_path):
+    raw, processed = inputs
+    (raw / TRIM_RECORD).unlink()
+    with pytest.raises(ValueError, match="memsnav trim"):
+        package(raw, processed, tmp_path / "release", version="1")
+    assert not (tmp_path / "release").exists()
+
+
+@pytest.mark.parametrize("time", ["2024-12-31 23:59:59+00:00", "2025-01-01 00:01:02+00:00"])
+def test_a_trajectory_from_an_untrimmed_recording_is_refused(inputs, tmp_path, time):
+    raw, processed = inputs
+    (processed / "2025-01-02_00-00-00_A.csv").write_text(f"time,latitude\n{time},\n")
+    with pytest.raises(ValueError, match="before `memsnav trim`"):
+        package(raw, processed, tmp_path / "release", version="1")
+
+
+def test_a_trajectory_of_a_withheld_recording_is_refused(inputs, tmp_path):
+    raw, processed = inputs
+    _trim_record(raw, "2025-01-01_00-00-00")
+    with pytest.raises(ValueError, match="doesn't come from"):
+        package(raw, processed, tmp_path / "release", version="1")
+
+
+def test_a_map_from_before_the_trim_is_refused(inputs, tmp_path):
+    raw, processed = inputs
+    os.utime(processed / "2025-01-01_00-00-00_gravity.nc", (0, 0))
+    with pytest.raises(ValueError, match="older than"):
         package(raw, processed, tmp_path / "release", version="1")

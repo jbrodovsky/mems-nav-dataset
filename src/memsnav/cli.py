@@ -56,8 +56,20 @@ def build_parser() -> ArgumentParser:
     )
     add_preprocess_arguments(preprocess)
 
+    trim = command.add_parser(
+        "trim", help="Copy raw recordings without the parts that show where people live."
+    )
+    trim.add_argument("--raw", type=Path, required=True, help="The originals. Only read.")
+    trim.add_argument("--out", type=Path, required=True, help="Empty directory for the copies.")
+    trim.add_argument(
+        "--key",
+        type=Path,
+        required=True,
+        help="File with a private random key, the same for every release. Never publish it.",
+    )
+
     package = command.add_parser("package", help="Build a release's archives for upload.")
-    package.add_argument("--raw", type=Path, default=Path("data/raw"))
+    package.add_argument("--raw", type=Path, required=True, help="Output of `memsnav trim`.")
     package.add_argument("--processed", type=Path, required=True)
     package.add_argument("--benchmark", type=Path, help="Staged benchmark directory, zipped as-is.")
     package.add_argument("--out", type=Path, required=True, help="Empty directory for archives.")
@@ -92,6 +104,10 @@ def main(argv: list[str] | None = None) -> None:
         from memsnav.preprocess import preprocess_data
 
         preprocess_data(args)
+    elif args.command == "trim":
+        from memsnav.trim import read_key, trim
+
+        trim(args.raw, args.out, read_key(args.key))
     elif args.command == "package":
         from memsnav.release import package
 

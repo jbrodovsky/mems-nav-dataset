@@ -3,6 +3,8 @@
 What goes in, and what is deliberately kept out, is decided here in code rather than by hand at
 upload time, so a re-release cannot quietly drop one of the checks:
 
+* **Where people live.** Only recordings that `memsnav trim` has cut are accepted, and only
+  trajectories and maps made from them.
 * **Volunteers' names and e-mail addresses.** Sensor Logger's study prompt stores them in
   `StudyMetadata.json`. Only the answers listed in :data:`STUDY_ANSWERS_KEPT` survive.
 * **Device identifiers.** `Metadata.csv`'s `device id` is a per-install UUID. It is replaced by
@@ -31,14 +33,14 @@ import shutil
 import zipfile
 from pathlib import Path
 
+import pandas as pd
+
 from memsnav.manifest import MANIFEST_NAME, ArchiveEntry, Manifest, md5sum
+from memsnav.trim import TRIM_RECORD, Window, is_empty_recording, read_windows
 
 #: StudyMetadata answers that are published. Everything else -- the participant's name and
 #: e-mail -- has its `value` removed; the question itself is kept so the file's shape is.
 STUDY_ANSWERS_KEPT = frozenset({"Type Of Vehicle"})
-
-#: Files in a recording directory that are metadata rather than sensor streams.
-METADATA_FILES = frozenset({"Metadata.csv", "Annotation.csv", "StudyMetadata.json"})
 
 #: strapdown-rs's provenance file for the synthetic arm (`analysis.synthetic.PROVENANCE_FILE`).
 SYNTHETIC_MARKER = "synthetic.json"
@@ -49,6 +51,9 @@ MAP_SUFFIXES = ("_gravity.nc", "_magnetic.nc", "_relief.nc")
 FIXED_DATE_TIME = (1980, 1, 1, 0, 0, 0)
 
 ZIP64_THRESHOLD = 0x7FFFFFFF
+
+#: A processed row is stamped at the end of its bin, which can be this much after its samples.
+LONGEST_BIN = pd.Timedelta(seconds=1)
 
 
 def _member(name: str) -> zipfile.ZipInfo:
@@ -69,14 +74,6 @@ def _add_file(bundle: zipfile.ZipFile, name: str, source: Path) -> None:
 
 def _add_bytes(bundle: zipfile.ZipFile, name: str, data: bytes) -> None:
     bundle.writestr(_member(name), data)
-
-
-def is_empty_recording(recording: Path) -> bool:
-    """True when a recording directory holds no sensor stream with any rows."""
-    return not any(
-        path.stat().st_size > 0 and path.name not in METADATA_FILES
-        for path in recording.glob("*.csv")
-    )
 
 
 def device_pseudonyms(recordings: list[Path]) -> dict[str, str]:
@@ -178,6 +175,59 @@ def processed_members(processed: Path) -> tuple[list[Path], list[Path]]:
     return files, maps
 
 
+def csv_time_span(path: Path) -> tuple[pd.Timestamp, pd.Timestamp] | None:
+    """The first and last `time` of a processed trajectory, or None if it has no rows."""
+    times = pd.to_datetime(pd.read_csv(path, usecols=["time"])["time"], utc=True, format="mixed")
+    return None if times.empty else (times.min(), times.max())
+
+
+def check_made_from_trimmed(files: list[Path], windows: dict[str, Window]) -> None:
+    """
+    Refuse trajectories with rows from a part of a recording that was cut away.
+
+    Raises
+    ------
+    ValueError
+        If a trajectory reaches outside its recording's window, or has no trimmed recording.
+    """
+    for path in files:
+        if path.suffix != ".csv":
+            continue
+        window = next(
+            (kept for name, kept in windows.items() if f"{path.stem}_".startswith(f"{name}_")),
+            None,
+        )
+        if window is None:
+            raise ValueError(f"{path.name} doesn't come from a recording that was trimmed")
+        span = csv_time_span(path)
+        if span is None:
+            continue
+        first, last = pd.to_datetime([window.first_ns, window.last_ns], utc=True)
+        if span[0] < first or span[1] > last + LONGEST_BIN:
+            raise ValueError(f"{path.name} holds data from before `memsnav trim`; make it again")
+
+
+def check_newer_than_trim(derived: list[Path], raw: Path) -> None:
+    """
+    Refuse maps and pictures left over from before the recordings were trimmed.
+
+    A map is cropped a known margin around its track, so an old one gives away how far the uncut
+    track reached.
+
+    Raises
+    ------
+    ValueError
+        If a file is older than the trimmed recordings.
+    """
+    trimmed_at = (raw / TRIM_RECORD).stat().st_mtime
+    for path in derived:
+        if path.stat().st_mtime < trimmed_at:
+            raise ValueError(
+                f"{path.name} is older than the trimmed recordings; run `memsnav preprocess "
+                "--getmaps` on them into an empty directory"
+            )
+
+
 def zip_directory_files(files: list[Path], root: Path, archive: Path) -> None:
     """Zip `files`, stored under their path relative to `root`."""
     with zipfile.ZipFile(archive, "w", allowZip64=True) as bundle:
@@ -198,7 +248,7 @@ def package(
     Parameters
     ----------
     raw : Path
-        Directory of raw recordings, one sub-directory each.
+        `memsnav trim` output: recordings without their starts and ends.
     processed : Path
         `memsnav preprocess --getmaps` output: trajectories, `segments.json`, maps.
     out : Path
@@ -211,8 +261,11 @@ def package(
     """
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty")
-    out.mkdir(parents=True, exist_ok=True)
+    windows = read_windows(raw)
     files, maps = processed_members(processed)
+    check_made_from_trimmed(files, windows)
+    check_newer_than_trim(files + maps, raw)
+    out.mkdir(parents=True, exist_ok=True)
 
     recordings = sorted(path for path in raw.iterdir() if path.is_dir())
     pseudonyms = device_pseudonyms(recordings)
