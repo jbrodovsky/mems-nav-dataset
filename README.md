@@ -126,6 +126,9 @@ article and the Zenodo record; see `CITATION.cff`.
 
 ## Development
 
+Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, or private
+information in the data, follow [SECURITY.md](SECURITY.md).
+
 ```bash
 just ci   # what CI runs: uv sync, ruff (lint and format), pytest
 ```
