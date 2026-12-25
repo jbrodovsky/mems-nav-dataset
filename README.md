@@ -22,7 +22,7 @@ smartphones, for research on navigation when satellite positioning is degraded o
 
 The data are on Zenodo (DOI pending). This repository holds the code that downloads them,
 rebuilds the processed tier from the raw one and packages a release (`memsnav`), together with
-a white paper that describes them (`paper/`). It holds no data itself, so it is small enough to clone, vendor or
+a white paper that describes them ([`paper/mems-nav.md`](paper/mems-nav.md)). It holds no data itself, so it is small enough to clone, vendor or
 depend on.
 
 ## Getting the data

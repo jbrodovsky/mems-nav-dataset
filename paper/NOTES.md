@@ -1,14 +1,14 @@
 # Open items for the authors
 
-A plain white paper that goes on Zenodo with the dataset, for the citable DOI. It isn't submitted to a journal. Every
-red `[TODO: ...]` in the PDF is listed in section 1, and none may remain when it is published.
+A plain white paper that goes on Zenodo with the dataset, for the citable DOI. It isn't submitted to a journal. It is
+written in Markdown, in `template.md`. Every **TODO** in it is listed in section 1, and none may remain when it is published.
 
 ## 1. Placeholders and things to confirm
 
 | Where | What is needed |
 |---|---|
-| At a glance, Sec. 3.1, Availability | the Zenodo DOI, once it is reserved |
-| Sec. 4.1 Collection | the text says that how each phone was held was not recorded, and that the dataset includes no external reference receiver. Correct it if you know more |
+| At a glance, Repository layout, Availability | the Zenodo DOI, once it is reserved |
+| Collection | the text says that how each phone was held was not recorded, and that the dataset includes no external reference receiver. Correct it if you know more |
 | Acknowledgements | whether the volunteers want to be named, now that the text says that drives start at residences |
 
 ## 2. Zenodo release (author action)
@@ -33,12 +33,12 @@ Still to do by hand:
 - Create the Zenodo record as a **new concept DOI** (dataset), not a new version of the
   preprint record doi:10.5281/zenodo.17582434. Reserve the DOI, write it into
   `src/memsnav/manifest.json`, `CITATION.cff`, the README and the placeholders here, then
-  upload and publish. Fill `memsnav-preprint` in `references.bib` as well.
+  upload and publish.
 - Licence: CC BY 4.0 for the data (`LICENSE-DATA`), MIT for the code.
 - Map tiles are third-party products (SRTM15+, Sandwell et al. free-air anomaly, WDMAM) fetched
   through GMT. Confirm that redistributing the cropped tiles is permitted. If it is not, leave
-  `maps.zip` out of the record (`memsnav preprocess --getmaps` rebuilds them) and edit Sec. 3.1
-  and 3.4.
+  `maps.zip` out of the record (`memsnav preprocess --getmaps` rebuilds them) and edit
+  "Repository layout" and "Map tiles".
 
 ## 3. Ethics and privacy (author confirmation needed)
 
@@ -48,17 +48,17 @@ Still to do by hand:
 
 ## 4. Device list (confirm)
 
-The models are as logged: Pixel 6a, Pixel 9 Pro, Pixel 9 Pro XL, SM-S921U, iPhone 12 mini and iPhone 13 mini. The manuscript names the Samsung by its model code only. If you want marketing names, SM-S921U is (I believe) the US Galaxy S24; please verify. The iPhone 12 mini appears under two different app device ids (4 recordings, and 2025-06-26). Say whether that is one phone after a reinstall or two phones. Table 1 groups by model either way.
+The models are as logged: Pixel 6a, Pixel 9 Pro, Pixel 9 Pro XL, SM-S921U, iPhone 12 mini and iPhone 13 mini. The paper names the Samsung by its model code only. If you want marketing names, SM-S921U is (I believe) the US Galaxy S24; please verify. The iPhone 12 mini appears under two different app device ids (4 recordings, and 2025-06-26). Say whether that is one phone after a reinstall or two phones. Table 2 groups by model either way.
 
 ## 5. Numbers that differ from the brief, or were not recomputed
 
-Everything in the text comes from `tables/numbers.tex` (generated) or from a source given below. Discrepancies with the brief:
+Everything in the text comes from `values.json` (generated) or from a source given below. Discrepancies with the brief:
 
 - **Gravity norm.** The dissertation says "85% of samples within 1 mGal on the median trajectory", which is at 10 Hz. At the raw rate every sample is within 1 mGal of its recording's maximum; the 85% is an artefact of averaging vectors over 0.1 s. The text reports both.
 - **Cited from the dissertation, not recomputed:**
   - the 56 µT body-fixed horizontal field
   - the 57% of intensity variance explained by heading
-- **Read from the pipeline, not recomputed:** the gravity and magnetic SNRs (0.13 and 0.01; best 0.38 and 0.04) come from `output_real2/geostats/geo_stats_pooled.json`.
+- **Read from the pipeline, not recomputed:** the gravity and magnetic SNRs (0.13 and 0.01; best 0.38 and 0.04) come from `benchmark/geo_stats_pooled.json`.
 - **Recomputed and matching the dissertation:** the hard-iron correction of 67–325 µT, as the median uncalibrated minus calibrated field over the 20 processed recordings that have `MagnetometerUncalibrated`.
 - **New finding, worth checking before release.** iPhone GNSS altitude is lower than the Pixel 9 Pro's on shared road cells. The median difference is -46 m with an interquartile range of -112 to 0 m (1,837 cells). Other Android phones agree with the Pixel 9 Pro to within 6 m. A pure MSL-versus-ellipsoid datum difference would have the opposite sign (geoid about -33 m here), so the cause is unknown. The text reports the difference without explaining it.
 
@@ -74,11 +74,11 @@ Numbers written literally in the prose, and their sources:
 | 1 and 3 arc-min (about 1.9 and 5.6 km); 15 arc-sec | `preprocess.download_maps` |
 | 60 s, 35 m / 500 s, 1.5 m/s / 100 s, ×5 (×25), seed 42 | `conf/real/*_degraded.toml` |
 | 2,000 particles | `conf/real/rbpf_*.toml` |
-| 13 of 27 trajectories | `tables/devices.tex` |
+| 13 of 27 trajectories | Table 2 |
 | 999 m sentinel threshold | chosen by me |
 | 0.002° cells, 15 m/s | chosen by me, defined in `build.py` |
 | heading error of about 50°, changing by more than 90° (Limitations) | a one-off check of the relabelled 10 Hz data, not in `build.py`: the turn that best fits the IMU's horizontal velocity changes over 5 s to those of the GNSS, per 5-minute window, at the GNSS lag that fits each recording best. Median absolute turn 51° on iPhones (116 windows, 4 recordings) and 55° on Android (118 windows, 15 recordings), counting windows with a normalized correlation above 0.6 |
-| 56 and 60 Hz | `tables/channels.tex` |
+| 56 and 60 Hz | Table 3 |
 
 ## 6. References to verify
 
@@ -88,9 +88,9 @@ These were added from memory or from the brief, and need their details checked:
 - `herath2020ronin`: ICRA 2020 pages and DOI
 - `tozer2019srtm15`
 - `wessel2019gmt`
-- `sensorlogger`: author name, URL and year; the bib key in the old draft cited the awesome-sensor-logger GitHub repository
+- `sensorlogger`: author name, URL and year
 - `memsnav-preprint`: title, authors and year of the Zenodo record were **not** checked against Zenodo
-- `strapdown-rs`: year; the note says "submitted to JOSS (under review)". Update when accepted, and do not cite it as a published 1.0.
+- `strapdown-rs`: year. Do not cite it as a published 1.0.
 - `brodovsky2026dissertation`: the title and the 2026 date come from `~/Code/dissertation/0-dissertation.tex`. Confirm the defence and acceptance status.
 - The characterizations of other datasets in Background need confirming: which use navigation-grade references, the "last minutes" claim for the aerial and handheld sets, and the "dedicated inertial units" wording for ANSFL and the Yampolsky et al. dataset.
 - Carried-over entries had abstracts, local file paths and URL-form DOIs stripped. `groves` was corrected to the 2nd edition (2013).

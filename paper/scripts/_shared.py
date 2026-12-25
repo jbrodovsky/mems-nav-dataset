@@ -61,7 +61,6 @@ mpl.rcParams.update(
         "lines.linewidth": 1.0,
         "savefig.bbox": "tight",
         "savefig.pad_inches": 0.02,
-        "pdf.fonttype": 42,
     }
 )
 
