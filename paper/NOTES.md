@@ -58,9 +58,9 @@ Everything in the text comes from `values.json` (generated) or from a source giv
 - **Cited from the dissertation, not recomputed:**
   - the 56 µT body-fixed horizontal field
   - the 57% of intensity variance explained by heading
-- **Read from the pipeline, not recomputed:** the gravity and magnetic SNRs (0.13 and 0.01; best 0.38 and 0.04) come from `benchmark/geo_stats_pooled.json`.
-- **Recomputed and matching the dissertation:** the hard-iron correction of 67–325 µT, as the median uncalibrated minus calibrated field over the 20 processed recordings that have `MagnetometerUncalibrated`.
-- **New finding, worth checking before release.** iPhone GNSS altitude is lower than the Pixel 9 Pro's on shared road cells. The median difference is -46 m with an interquartile range of -112 to 0 m (1,837 cells). Other Android phones agree with the Pixel 9 Pro to within 6 m. A pure MSL-versus-ellipsoid datum difference would have the opposite sign (geoid about -33 m here), so the cause is unknown. The text reports the difference without explaining it.
+- **Read from the pipeline, not recomputed:** the gravity and magnetic SNRs come from `benchmark/geo_stats_pooled.json`.
+- **Recomputed and matching the dissertation:** the hard-iron correction of 67–332 µT, as the median uncalibrated minus calibrated field over the 18 processed recordings that have `MagnetometerUncalibrated`.
+- **New finding, worth checking before release.** iPhone GNSS altitude is lower than the Pixel 9 Pro's on shared road cells. The median difference is -62 m with an interquartile range of -113 to 0 m (1,782 cells). Other Android phones agree with the Pixel 9 Pro to within 7 m. A pure MSL-versus-ellipsoid datum difference would have the opposite sign (geoid about -33 m here), so that isn't the cause. A likely one, which the text names, is that iPhones write a height of 0 for fixes from a car's receiver (strapdown-rs PR #547).
 
 Numbers written literally in the prose, and their sources:
 
@@ -69,12 +69,12 @@ Numbers written literally in the prose, and their sources:
 | 10 Hz, 0.1 s bins, 5 s gap, 300 s minimum | `src/memsnav/preprocess.py` |
 | 10 ms request; 0 for barometer and location | `Metadata.csv` |
 | Sensor Logger 1.18.0–1.48.0 | `Metadata.csv` |
-| 147 s | `segments.json` |
+| 147 s | `segments.json` of the untrimmed recordings |
 | 17 trajectories at 1 Hz | `mems-nav-dataset/data/input` |
 | 1 and 3 arc-min (about 1.9 and 5.6 km); 15 arc-sec | `preprocess.download_maps` |
 | 60 s, 35 m / 500 s, 1.5 m/s / 100 s, ×5 (×25), seed 42 | `conf/real/*_degraded.toml` |
-| 2,000 particles | `conf/real/rbpf_*.toml` |
-| 13 of 27 trajectories | Table 2 |
+| 2,000 and 1,000 particles | `benchmark/conf/` in the release: `conf/real/rbpf_*.toml` moved to the keys of strapdown-rs 98b4d9a. The degraded results of before the trim come out the same only with 1,000 |
+| 14 of 25 trajectories; two RBPF runs above 50 m; the worst degraded run | Table 2, Figure 5, `benchmark/` |
 | 999 m sentinel threshold | chosen by me |
 | 0.002° cells, 15 m/s | chosen by me, defined in `build.py` |
 | heading error of about 50°, changing by more than 90° (Limitations) | a one-off check of the relabelled 10 Hz data, not in `build.py`: the turn that best fits the IMU's horizontal velocity changes over 5 s to those of the GNSS, per 5-minute window, at the GNSS lag that fits each recording best. Median absolute turn 51° on iPhones (116 windows, 4 recordings) and 55° on Android (118 windows, 15 recordings), counting windows with a normalized correlation above 0.6 |

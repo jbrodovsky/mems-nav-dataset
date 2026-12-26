@@ -10,11 +10,11 @@
 Long road drives recorded with the inertial, magnetic, barometric and GNSS sensors of ordinary
 smartphones, for research on navigation when satellite positioning is degraded or absent.
 
-- **29 recordings** from 7 phone models (Google Pixel 6a, 9 Pro, 9 Pro XL; Samsung SM-S921U,
-  SM-A146U; Apple iPhone 12 mini, 13 mini), 2023-08 to 2025-11, north-eastern United States,
+- **27 recordings** from 6 phone models (Google Pixel 6a, 9 Pro, 9 Pro XL; Samsung SM-S921U;
+  Apple iPhone 12 mini, 13 mini), 2023-08 to 2025-11, north-eastern United States,
   mostly at highway speed. Every sensor stream is kept at the rate the phone delivered it,
   typically ~100 Hz inertial and ~1 Hz GNSS.
-- **27 processed trajectories** at 10 Hz, cut at inertial dropouts. GNSS fixes stay at their
+- **25 processed trajectories** at 10 Hz, cut at inertial dropouts. GNSS fixes stay at their
   native rate and are never interpolated.
 - **Map tiles** around each trajectory: relief, free-air gravity anomaly and magnetic anomaly.
 - **Reference baselines** from an EKF, a UKF and a Rao-Blackwellized particle filter, run with
