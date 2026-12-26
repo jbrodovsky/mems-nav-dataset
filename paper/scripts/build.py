@@ -1,24 +1,29 @@
-"""Build every table, figure and in-text number of the MEMS-Nav data article.
+"""Build every table, figure and in-text number of the MEMS-Nav white paper.
 
 Run from the repository root, against a fetched (or locally packaged) release::
 
     uv run memsnav fetch all --dest data
     uv run --with netcdf4 python paper/scripts/build.py
 
+After a change to the words alone, fill the template in again without the data::
+
+    uv run --with netcdf4 python paper/scripts/build.py --render
+
 Inputs (all read-only) live under ``MEMSNAV_DATA`` (default: ``data/`` in this repository),
 laid out as ``memsnav fetch all`` unpacks a release:
 
 - ``raw/<recording>/``: the Sensor Logger exports, one directory per recording
 - ``processed/*.csv``: the 10 Hz trajectories with the phones' own gravity and magnetometer
-  channels -- the files this article describes -- and ``processed/segments.json``, which
+  channels -- the files this paper describes -- and ``processed/segments.json``, which
   recording each was cut from
 - ``processed/<stem>_relief.nc``: the relief tile drawn under the tracks
 - ``benchmark/dataset_summary.csv``: per-trajectory distance and duration
 - ``benchmark/{ekf,ukf,rbpf}/{truth,degraded}/performance_summary.csv``: strapdown-rs's scores
 - ``benchmark/geo_stats_pooled.json``: anomaly signal-to-noise ratios
 
-Outputs: ``tables/*.tex``, ``figures/*.pdf`` and ``tables/numbers.tex`` (one ``\\newcommand`` per
-number quoted in the prose). Nothing is random; repeated runs give identical tables.
+Outputs: ``mems-nav.md``, which is ``template.md`` with the values filled in, ``values.json`` (those
+values: one for each ``{{Name}}`` and each ``{{table:name}}`` of the template) and ``figures/*.png``.
+Nothing is random; repeated runs give identical text.
 
 Loaders and the figure style are in ``_shared.py``.
 """
@@ -28,6 +33,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,6 +42,7 @@ import matplotlib.pyplot as plt
 import netCDF4
 import numpy as np
 import pandas as pd
+from matplotlib.ticker import LogLocator, NullFormatter
 
 sys.dont_write_bytecode = True
 
@@ -48,21 +55,23 @@ stats = bf
 RAW = bf.RAW
 RELEASE = bf.PROCESSED
 SEGMENTS = RELEASE / "segments.json"
-TABLES = PAPER / "tables"
+TEMPLATE = PAPER / "template.md"
+VALUES = PAPER / "values.json"
+OUTPUT = PAPER / "mems-nav.md"
 FIGURES = PAPER / "figures"
 GNSS_COLUMNS = ("horizontalAccuracy", "verticalAccuracy", "speedAccuracy")
 MGAL_PER_MPS2 = 1e5
 PINNED_TOLERANCE_MGAL = 1.0
 RATE_PROBE_ROWS = 200_000
+EXAMPLE_DRIVE = "2025-07-31_23-36-03"
 
 # Device families, in a fixed order that also fixes their colour (validated categorical
-# slots 1-5 of the reference palette; every series also carries its own marker/line style).
+# slots of the reference palette; every series also carries its own marker/line style).
 FAMILY_OF_MODEL = {
     "Pixel 6a": "Pixel 6a",
     "Pixel 9 Pro": "Pixel 9 Pro / Pro XL",
     "Pixel 9 Pro XL": "Pixel 9 Pro / Pro XL",
     "SM-S921U": "Samsung SM-S921U",
-    "SM-A146U": "Samsung SM-A146U",
     "iPhone 12 mini": "iPhone 12/13 mini",
     "iPhone 13 mini": "iPhone 12/13 mini",
 }
@@ -70,13 +79,10 @@ FAMILIES = (
     "Pixel 6a",
     "Pixel 9 Pro / Pro XL",
     "Samsung SM-S921U",
-    "Samsung SM-A146U",
     "iPhone 12/13 mini",
 )
-FAMILY_COLOR = dict(
-    zip(FAMILIES, ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"), strict=True)
-)
-FAMILY_STYLE = dict(zip(FAMILIES, ("-", "--", "-.", ":", (0, (5, 1, 1, 1))), strict=True))
+FAMILY_COLOR = dict(zip(FAMILIES, ("#2a78d6", "#eb6834", "#1baf7a", "#e87ba4"), strict=True))
+FAMILY_STYLE = dict(zip(FAMILIES, ("-", "--", "-.", (0, (5, 1, 1, 1))), strict=True))
 
 
 # --------------------------------------------------------------------------------------------
@@ -84,33 +90,39 @@ FAMILY_STYLE = dict(zip(FAMILIES, ("-", "--", "-.", ":", (0, (5, 1, 1, 1))), str
 
 
 def thousands(value: float, digits: int = 0) -> str:
-    """Format with a LaTeX thousands separator."""
-    return f"{value:,.{digits}f}".replace(",", "{,}")
+    """Format with a comma as the thousands separator."""
+    return f"{value:,.{digits}f}"
 
 
-def thousands_plain(value: float) -> str:
-    """Format an integer count with a comma separator (for figure text)."""
-    return f"{value:,.0f}"
+def code(text: str) -> str:
+    """Set in Markdown's code font, in which underscores and asterisks stay as they are."""
+    return f"`{text}`"
 
 
-def tex_escape(text: str) -> str:
-    """Escape the characters that appear in recording stems and model names."""
-    return text.replace("_", r"\_").replace("&", r"\&")
+def markdown_table(header: list[str], alignment: str, rows: list[list[str]]) -> str:
+    """Write a Markdown table. ``alignment`` has one ``l`` or ``r`` for each column."""
+    rule = [{"l": ":--", "r": "--:"}[letter] for letter in alignment]
+    return "\n".join("| " + " | ".join(cells) + " |" for cells in [header, rule, *rows])
 
 
-def write(name: str, body: str) -> None:
-    """Write one generated LaTeX fragment."""
-    TABLES.mkdir(exist_ok=True)
-    (TABLES / name).write_text(body)
-    print(f"wrote tables/{name}")
+def render(values: dict[str, str]) -> None:
+    """Fill the template's placeholders in. A name without a value is an error."""
+    text = re.sub(
+        r"\{\{([\w:]+)\}\}",
+        lambda match: values[match.group(1)],
+        TEMPLATE.read_text(encoding="utf-8"),
+    )
+    note = "<!-- Generated by scripts/build.py from template.md: edit that instead. -->\n\n"
+    OUTPUT.write_text(note + text, encoding="utf-8")
+    print(f"wrote {OUTPUT.name}")
 
 
 def save(fig: plt.Figure, name: str) -> None:
-    """Write one vector figure into this paper's directory."""
+    """Write one figure into this paper's directory."""
     FIGURES.mkdir(exist_ok=True)
-    fig.savefig(FIGURES / f"{name}.pdf", metadata={"CreationDate": None, "ModDate": None})
+    fig.savefig(FIGURES / f"{name}.png", dpi=200, metadata={"Software": None})
     plt.close(fig)
-    print(f"wrote figures/{name}.pdf")
+    print(f"wrote figures/{name}.png")
 
 
 # --------------------------------------------------------------------------------------------
@@ -131,7 +143,7 @@ def metadata(recording: str) -> dict[str, str]:
     return {
         "recording": recording,
         "model": model,
-        "family": FAMILY_OF_MODEL[model],
+        "family": FAMILY_OF_MODEL.get(model, model),
         "platform": {"android": "Android", "ios": "iOS"}[row["platform"]],
         "app": row["appVersion"],
         "device_id": row["device id"],
@@ -287,14 +299,9 @@ def altitude_offsets(traj: pd.DataFrame) -> dict[str, tuple[int, float, float, f
 # Tables
 
 
-def table_devices(traj: pd.DataFrame, recordings: pd.DataFrame) -> None:
+def table_devices(traj: pd.DataFrame, recordings: pd.DataFrame) -> str:
     """Device inventory: recordings, released trajectories, hours and distance."""
-    lines = [
-        r"\begin{tabular}{llrrrrl}",
-        r"\toprule",
-        r"Device (as logged) & OS & Rec. & Traj. & Hours & km & GNSS file \\",
-        r"\midrule",
-    ]
+    rows = []
     for model, group in recordings.groupby("model", sort=False):
         sub = traj[traj["model"] == model]
         gnss_file = (
@@ -302,18 +309,21 @@ def table_devices(traj: pd.DataFrame, recordings: pd.DataFrame) -> None:
             if group["has_location_gps"].all()
             else ("Location" if not group["has_location_gps"].any() else "mixed")
         )
-        lines.append(
-            f"{tex_escape(model)} & {group['platform'].iloc[0]} & {len(group)} & {len(sub)} & "
-            f"{sub['hours'].sum():.1f} & {thousands(sub['km'].sum())} & \\texttt{{{gnss_file}}} \\\\"
+        rows.append(
+            [
+                model,
+                group["platform"].iloc[0],
+                str(len(group)),
+                str(len(sub)),
+                f"{sub['hours'].sum():.1f}",
+                thousands(sub["km"].sum()),
+                code(gnss_file),
+            ]
         )
-    lines += [
-        r"\midrule",
-        f"Total & & {len(recordings)} & {len(traj)} & {traj['hours'].sum():.1f} & "
-        f"{thousands(traj['km'].sum())} & \\\\",
-        r"\bottomrule",
-        r"\end{tabular}",
-    ]
-    write("devices.tex", "\n".join(lines) + "\n")
+    total = [len(recordings), len(traj), f"{traj['hours'].sum():.1f}", thousands(traj["km"].sum())]
+    rows.append(["**Total**", "", *(f"**{value}**" for value in total), ""])
+    header = ["Device (as logged)", "OS", "Rec.", "Traj.", "Hours", "km", "GNSS file"]
+    return markdown_table(header, "llrrrrl", rows)
 
 
 def rate_text(
@@ -329,105 +339,78 @@ def rate_text(
         values = sub[(sub["file"] == name) & (sub["rows"] > 1)]["median_hz"]
         if not values.empty:
             return f"{values.median():.0f}"
-    return "--"
+    return "–"
 
 
-def table_channels(inventory: pd.DataFrame, used: list[str], families: dict[str, str]) -> None:
+def table_channels(inventory: pd.DataFrame, used: list[str], families: dict[str, str]) -> str:
     """Sensor channels: raw file, released columns, unit and median raw rate per family."""
     channels = (
-        (
-            "Specific force",
-            ("TotalAcceleration", "Accelerometer"),
-            r"\texttt{acc\_*}",
-            r"m\,s\(^{-2}\)",
-        ),
-        ("Angular rate", ("Gyroscope",), r"\texttt{gyro\_*}", r"rad\,s\(^{-1}\)"),
-        ("Magnetic field", ("Magnetometer",), r"\texttt{mag\_*}", r"\(\mu\)T"),
-        ("Gravity (fused)", ("Gravity",), r"\texttt{grav\_*}", r"m\,s\(^{-2}\)"),
-        ("Attitude (fused)", ("Orientation",), r"\texttt{q*}, \texttt{roll}, \ldots", "--, rad"),
-        ("Pressure", ("Barometer",), r"\texttt{pressure}, \ldots", "hPa, m"),
-        ("GNSS fix", ("LocationGps", "Location"), r"\texttt{latitude}, \ldots", "see text"),
+        ("Specific force", ("TotalAcceleration", "Accelerometer"), "`acc_*`", "m/s²"),
+        ("Angular rate", ("Gyroscope",), "`gyro_*`", "rad/s"),
+        ("Magnetic field", ("Magnetometer",), "`mag_*`", "µT"),
+        ("Gravity (fused)", ("Gravity",), "`grav_*`", "m/s²"),
+        ("Attitude (fused)", ("Orientation",), "`q*`, `roll`, …", "–, rad"),
+        ("Pressure", ("Barometer",), "`pressure`, …", "hPa, m"),
+        ("GNSS fix", ("LocationGps", "Location"), "`latitude`, …", "see text"),
     )
-    header = " & ".join(
-        ["Channel", "Raw file", "Columns", "Unit"]
-        + [f"\\rotatebox{{90}}{{{tex_escape(f)}}}" for f in FAMILIES]
-    )
-    lines = [
-        r"\begin{tabular}{llll" + "r" * len(FAMILIES) + "}",
-        r"\toprule",
-        header + r" \\",
-        r"\midrule",
+    notes = {"TotalAcceleration": " (a)", "LocationGps": " (b)"}
+    rows = [
+        [label, code(files[0]) + notes.get(files[0], ""), columns, unit]
+        + [rate_text(inventory, used, files, family, families) for family in FAMILIES]
+        for label, files, columns, unit in channels
     ]
-    for label, files, columns, unit in channels:
-        rates = [rate_text(inventory, used, files, f, families) for f in FAMILIES]
-        marker = {"TotalAcceleration": "a", "LocationGps": "b"}.get(files[0])
-        raw_file = (
-            r"\texttt{" + files[0] + "}" + (f"\\textsuperscript{{{marker}}}" if marker else "")
-        )
-        lines.append(" & ".join([label, raw_file, columns, unit] + rates) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}"]
-    write("channels.tex", "\n".join(lines) + "\n")
+    header = ["Channel", "Raw file", "Columns", "Unit", *FAMILIES]
+    return markdown_table(header, "llll" + "r" * len(FAMILIES), rows)
 
 
-def table_trajectories(traj: pd.DataFrame) -> None:
+def table_trajectories(traj: pd.DataFrame) -> str:
     """One row per released trajectory, with summary rows."""
-    lines = [
-        r"\begin{tabular}{llrrrrrrrr}",
-        r"\toprule",
-        r"Trajectory & Device & h & km & \makecell{Speed\\(km/h)} & Fixes & \makecell{Fix\\rate (Hz)} "
-        r"& \makecell{\(\sigma_h\)\\(m)} & \makecell{\(\sigma_v\)\\(m)} & \makecell{\(\sigma_s\)\\(m/s)} \\",
-        r"\midrule",
+
+    def cells(row: pd.Series) -> list[str]:
+        return [
+            f"{row['hours']:.2f}",
+            f"{row['km']:.1f}",
+            f"{row['speed_kmh']:.0f}",
+            thousands(row["fixes"]),
+            f"{row['fix_rate_hz']:.2f}",
+            f"{row['h_acc']:.1f}",
+            f"{row['v_acc']:.1f}",
+            f"{row['s_acc']:.2f}",
+        ]
+
+    rows = [[code(stem), row["model"], *cells(row)] for stem, row in traj.iterrows()]
+    total = [
+        f"{traj['hours'].sum():.1f}",
+        thousands(traj["km"].sum()),
+        "",
+        thousands(traj["fixes"].sum()),
     ]
-    for stem, row in traj.iterrows():
-        lines.append(
-            f"{tex_escape(stem)} & {tex_escape(row['model'])} & {row['hours']:.2f} & {row['km']:.1f} & "
-            f"{row['speed_kmh']:.0f} & {thousands(row['fixes'])} & {row['fix_rate_hz']:.2f} & "
-            f"{row['h_acc']:.1f} & {row['v_acc']:.1f} & {row['s_acc']:.2f} \\\\"
-        )
-    lines += [
-        r"\midrule",
-        f"Total & & {traj['hours'].sum():.1f} & {thousands(traj['km'].sum())} & & "
-        f"{thousands(traj['fixes'].sum())} & & & & \\\\",
-        f"Median & & {traj['hours'].median():.2f} & {traj['km'].median():.1f} & "
-        f"{traj['speed_kmh'].median():.0f} & {thousands(traj['fixes'].median())} & "
-        f"{traj['fix_rate_hz'].median():.2f} & {traj['h_acc'].median():.1f} & "
-        f"{traj['v_acc'].median():.1f} & {traj['s_acc'].median():.2f} \\\\",
-        r"\bottomrule",
-        r"\end{tabular}",
-    ]
-    write("trajectories.tex", "\n".join(lines) + "\n")
+    rows.append(["**Total**", "", *total, "", "", "", ""])
+    rows.append(["**Median**", "", *cells(traj.median(numeric_only=True))])
+    header = ["Trajectory", "Device", "h", "km", "Speed (km/h)", "Fixes", "Fix rate (Hz)"]
+    header += ["σh (m)", "σv (m)", "σs (m/s)"]
+    return markdown_table(header, "llrrrrrrrr", rows)
 
 
 def fmt_error(metres: float) -> str:
     """Metres below 10 km, kilometres above."""
     if metres >= 10_000:
-        return f"{thousands(metres / 1000.0, 1)}~km"
+        return f"{thousands(metres / 1000.0, 1)} km"
     return thousands(metres, 1)
 
 
-def table_benchmark() -> dict[str, dict[str, float]]:
+def table_benchmark() -> tuple[str, dict[str, dict[str, float]]]:
     """Unaided EKF/UKF/RBPF horizontal RMSE with full and degraded GNSS."""
-    lines = [
-        r"\begin{tabular}{llrrrrr}",
-        r"\toprule",
-        r"Filter & GNSS & \(n\) & Median (m) & Mean (m) & Max (m) & Vert.\ median (m) \\",
-        r"\midrule",
-    ]
+    rows = []
     cells: dict[str, dict[str, float]] = {}
-    for index, filt in enumerate(stats.FILTERS):
-        if index:
-            lines.append(r"\midrule")
+    for filt in stats.FILTERS:
         for scenario, label in (("truth", "Full"), ("degraded", "Degraded")):
             b = stats.baseline(filt, scenario)
             cells[f"{filt}{scenario}"] = b
-            name = stats.FILTER_LABEL[filt] if scenario == "truth" else ""
-            lines.append(
-                f"{name} & {label} & {b['n']} & {fmt_error(b['h_median'])} & {fmt_error(b['h_mean'])} & "
-                f"{fmt_error(b['h_max'])} & {fmt_error(b['v_median'])} \\\\"
-            )
-    lines += [r"\bottomrule", r"\end{tabular}"]
-    write("benchmark.tex", "\n".join(lines) + "\n")
-    return cells
+            errors = [fmt_error(b[key]) for key in ("h_median", "h_mean", "h_max", "v_median")]
+            rows.append([stats.FILTER_LABEL[filt], label, str(b["n"]), *errors])
+    header = ["Filter", "GNSS", "*n*", "Median (m)", "Mean (m)", "Max (m)", "Vertical median (m)"]
+    return markdown_table(header, "llrrrrr", rows), cells
 
 
 # --------------------------------------------------------------------------------------------
@@ -435,7 +418,7 @@ def table_benchmark() -> dict[str, dict[str, float]]:
 
 
 def figure_tracks(traj: pd.DataFrame) -> None:
-    """All 27 GNSS tracks over the shaded relief tiles shipped with them, by device family."""
+    """All GNSS tracks over the shaded relief tiles shipped with them, by device family."""
     fig, ax = plt.subplots(figsize=(bf.WIDTH_IN, 3.3), constrained_layout=True)
     for stem in traj.index:
         with netCDF4.Dataset(RELEASE / f"{stem}_relief.nc") as data:
@@ -531,7 +514,7 @@ def figure_gravity(norms: dict[str, np.ndarray], families: dict[str, str]) -> No
             color=FAMILY_COLOR[family],
             linestyle=FAMILY_STYLE[family],
             linewidth=1.4,
-            label=f"{family} ({thousands_plain(deficits.size)} samples)",
+            label=f"{family} ({thousands(deficits.size)} samples)",
         )
     ax.axvline(PINNED_TOLERANCE_MGAL, color=bf.MUTED, linewidth=0.8)
     ax.text(
@@ -558,21 +541,82 @@ def figure_gravity(norms: dict[str, np.ndarray], families: dict[str, str]) -> No
     save(fig, "fig_gravity_norm")
 
 
-# --------------------------------------------------------------------------------------------
-# Numbers
+def figure_drive(stem: str) -> None:
+    """What one drive looks like: speed, height, magnetic field and specific force over time."""
+    drive = pd.read_csv(RELEASE / f"{stem}.csv")
+    time = pd.to_datetime(drive["time"], format="ISO8601", utc=True)
+    hours = (time - time.iloc[0]).dt.total_seconds() / 3600.0
+    fixes = drive["latitude"].notna()
+    second = np.floor(hours * 3600.0)
 
+    def intensity(prefix: str) -> pd.Series:
+        columns = [f"{prefix}_{axis}" for axis in "xyz"]
+        return np.sqrt((drive[columns] ** 2).sum(axis=1)).groupby(second).mean()
 
-def numbers(macros: dict[str, str]) -> None:
-    """Write every in-text number as a macro."""
-    body = "% Generated by scripts/build.py -- do not edit.\n"
-    body += "".join(
-        f"\\newcommand{{\\num{key}}}{{{value}}}\n" for key, value in sorted(macros.items())
+    barometer = drive["relativeAltitude"]
+    first = drive.index[fixes & barometer.notna()][0]
+    barometer = barometer - barometer[first] + drive["altitude"][first]
+
+    blue, orange = FAMILY_COLOR["Pixel 6a"], FAMILY_COLOR["Pixel 9 Pro / Pro XL"]
+    fig, axes = plt.subplots(4, 1, figsize=(bf.WIDTH_IN, 5.0), constrained_layout=True, sharex=True)
+    axes[0].plot(hours[fixes], drive["speed"][fixes] * 3.6, color=blue)
+    axes[0].set_title("(a) GNSS speed (km/h)", loc="left")
+    axes[1].plot(hours[fixes], drive["altitude"][fixes], color=blue, label="GNSS")
+    axes[1].plot(
+        hours, barometer, color=orange, linestyle="--", label="Barometer, set to the first fix"
     )
-    write("numbers.tex", body)
+    axes[1].set_title("(b) Height (m)", loc="left")
+    axes[1].legend(loc="best", frameon=False, ncol=2)
+    for ax, prefix, title in (
+        (axes[2], "mag", r"(c) Magnetic field, magnitude ($\mu$T, 1 s means)"),
+        (axes[3], "acc", r"(d) Specific force, magnitude (m/s$^2$, 1 s means)"),
+    ):
+        values = intensity(prefix)
+        ax.plot(values.index / 3600.0, values, color=blue, linewidth=0.6)
+        ax.set_title(title, loc="left")
+    axes[-1].set_xlabel("Time since the start of the trajectory (h)")
+    axes[-1].set_xlim(0, hours.iloc[-1])
+    save(fig, "fig_drive")
+
+
+def figure_errors() -> None:
+    """Horizontal RMSE of every trajectory, by filter, with full and with degraded GNSS."""
+    fig, axes = plt.subplots(1, 2, figsize=(bf.WIDTH_IN, 2.0), constrained_layout=True, sharey=True)
+    rows = range(len(stats.FILTERS))
+    for ax, (scenario, title) in zip(
+        axes,
+        (("truth", "(a) Every fix"), ("degraded", "(b) One corrupted fix per minute")),
+        strict=True,
+    ):
+        for row, filt in zip(rows, stats.FILTERS, strict=True):
+            errors = np.sort(stats.performance(filt, scenario)["RMSE Horizontal Error (m)"])
+            offsets = 0.22 * np.resize([-1.0, 0.0, 1.0], errors.size)
+            ax.scatter(
+                errors,
+                row + offsets,
+                s=16,
+                color=FAMILY_COLOR["Pixel 6a"],
+                edgecolor="white",
+                linewidth=0.5,
+            )
+            ax.vlines(np.median(errors), row - 0.38, row + 0.38, color=bf.INK, linewidth=1.6)
+        ax.set_xscale("log")
+        ax.set_xlabel("Horizontal RMSE (m)")
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        ax.set_title(title, loc="left")
+        ax.grid(axis="y", visible=False)
+    axes[0].xaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
+    axes[0].xaxis.set_major_formatter("{x:g}")
+    axes[0].set_yticks(list(rows), [stats.FILTER_LABEL[f] for f in stats.FILTERS])
+    axes[0].invert_yaxis()
+    save(fig, "fig_errors")
 
 
 def main() -> None:
-    """Build everything."""
+    """Build everything, or with ``--render`` only the text, from the values of the last build."""
+    if "--render" in sys.argv[1:]:
+        render(json.loads(VALUES.read_text(encoding="utf-8")))
+        return
     seg = segments()
     kept = seg[seg["status"] == "kept"]
     recordings = pd.DataFrame([metadata(r.name) for r in sorted(RAW.iterdir()) if r.is_dir()])
@@ -589,29 +633,28 @@ def main() -> None:
     offsets = {r: v for r, v in offsets.items() if v is not None}
     intensity = {s: calibrated_intensity(s) for s in traj.index}
 
-    table_devices(traj, recordings)
-    table_channels(inventory, used, families)
-    table_trajectories(traj)
-    cells = table_benchmark()
+    benchmark, cells = table_benchmark()
+    tables = {
+        "table:devices": table_devices(traj, recordings),
+        "table:channels": table_channels(inventory, used, families),
+        "table:trajectories": table_trajectories(traj),
+        "table:benchmark": benchmark,
+    }
 
     figure_tracks(traj)
     figure_gnss(traj)
     figure_gravity(norms, families)
+    figure_drive(EXAMPLE_DRIVE)
+    figure_errors()
 
     # ---- numbers quoted in the prose
     excluded = seg[seg["status"] != "kept"]
     span = inventory.groupby("recording")["span_s"].max()
     recorded = recordings[recordings["recording"].isin(span.dropna().index)]
-    bad = traj.loc["2025-06-14_21-17-02"]
-    bad_raw = pd.read_csv(RAW / "2025-06-14_21-17-02" / "Location.csv")
-    bad_dt = bad_raw["seconds_elapsed"].diff().dropna()
     pinned_raw = {
         r: float(np.mean((n.max() - n) * MGAL_PER_MPS2 < PINNED_TOLERANCE_MGAL))
         for r, n in norms.items()
     }
-    pinned_raw_pixel_apple_s24 = [
-        v for r, v in pinned_raw.items() if families[r] != "Samsung SM-A146U"
-    ]
     maxima = {f: [norms[r].max() for r in used if families[r] == f] for f in FAMILIES}
     geo = stats.geostats()
     no_baro = [
@@ -626,7 +669,7 @@ def main() -> None:
     no_baro_hours = sum(span[r] for r in no_baro) / 3600.0
     ios = traj[traj["platform"] == "iOS"]
     android = traj[traj["platform"] == "Android"]
-    macros = {
+    values = {
         "RawRecordings": str(len(recordings)),
         "UtcNamed": str(int(recordings["utc_named"].sum())),
         "RawNonEmpty": str(len(recorded)),
@@ -642,8 +685,8 @@ def main() -> None:
         "Trajectories": str(len(traj)),
         "SplitRecordings": str(int((kept.groupby("source").size() > 1).sum())),
         "DroppedSegments": str(int(excluded["status"].str.startswith("shorter").sum())),
-        "Devices": str(recordings["model"].nunique()),
-        "DeviceIds": str(recordings["device_id"].nunique()),
+        "Devices": str(recorded["model"].nunique()),
+        "DeviceIds": str(recorded["device_id"].nunique()),
         "TotalKm": thousands(traj["km"].sum()),
         "TotalHours": f"{traj['hours'].sum():.1f}",
         "MedianKm": f"{traj['km'].median():.1f}",
@@ -661,30 +704,16 @@ def main() -> None:
         "MedianSacc": f"{traj['s_acc'].median():.2f}",
         "HaccMin": f"{traj['h_acc'].min():.1f}",
         "HaccMax": f"{traj['h_acc'].max():.1f}",
-        "LatMin": f"{traj['lat_min'].min():.2f}",
-        "LatMax": f"{traj['lat_max'].max():.2f}",
-        "LonMin": f"{-traj['lon_min'].min():.2f}",
-        "LonMax": f"{-traj['lon_max'].max():.2f}",
         "AltMin": f"{traj['alt_min'].min():.0f}",
         "AltMax": f"{traj['alt_max'].max():.0f}",
         "IosBaroFraction": f"{100 * (ios['baro_rows'] / ios['rows']).median():.0f}",
         "AndroidBaroFraction": f"{100 * (android['baro_rows'] / android['rows']).median():.0f}",
-        "BadFixes": str(int(bad["fixes"])),
-        "BadRawFixes": str(len(bad_raw)),
-        "BadSpan": f"{bad['span_s']:.0f}",
-        "BadFixRate": f"{bad['fix_rate_hz']:.2f}",
-        "BadHacc": f"{bad['h_acc']:.1f}",
-        "BadSentinels": str(int(bad["sentinels"])),
-        "BadHaccMax": thousands(bad_raw["horizontalAccuracy"].max()),
-        "BadMaxGap": f"{bad_dt.max():.1f}",
         "SentinelTrajectories": str(int((traj["sentinels"] > 0).sum())),
         "SentinelTotal": str(int(traj["sentinels"].sum())),
         "GravPixel": f"{np.median(maxima['Pixel 6a'] + maxima['Pixel 9 Pro / Pro XL']):.6f}",
         "GravSamsungApple": f"{np.median(maxima['Samsung SM-S921U'] + maxima['iPhone 12/13 mini']):.6f}",
-        "GravAfourteen": f"{np.median(maxima['Samsung SM-A146U']):.6f}",
-        "GravRawPinnedMin": f"{100 * min(pinned_raw_pixel_apple_s24):.1f}",
+        "GravRawPinnedMin": f"{100 * min(pinned_raw.values()):.1f}",
         "GravRawPinnedRecordings": str(sum(v == 1.0 for v in pinned_raw.values())),
-        "GravAfourteenPinned": f"{100 * pinned_raw[[r for r in used if families[r] == 'Samsung SM-A146U'][0]]:.1f}",
         "GravTenHzPinnedMedian": f"{100 * traj['grav_10hz_pinned'].median():.0f}",
         "HardIronCount": str(len(offsets)),
         "HardIronMin": f"{min(offsets.values()):.0f}",
@@ -704,32 +733,25 @@ def main() -> None:
             .replace("ukf", "Ukf")
             .replace("rbpf", "Rbpf")
         )
-        macros[f"{tag}Median"] = fmt_error(cell["h_median"]).replace("~km", "~km")
-        macros[f"{tag}N"] = str(cell["n"])
-        macros[f"{tag}VMedian"] = fmt_error(cell["v_median"])
-    bad_stem = "2025-06-14_21-17-02"
+        values[f"{tag}Median"] = fmt_error(cell["h_median"])
+        values[f"{tag}N"] = str(cell["n"])
+        values[f"{tag}VMedian"] = fmt_error(cell["v_median"])
     for filt in ("ekf", "ukf"):
         perf = stats.performance(filt, "truth")["RMSE Horizontal Error (m)"]
-        macros[f"{filt.capitalize()}FullBad"] = f"{perf[bad_stem]:.0f}"
-        macros[f"{filt.capitalize()}FullMaxOthers"] = f"{perf.drop(bad_stem).max():.1f}"
-    missing = sorted(
-        set(traj.index) - set(stats.performance("rbpf", "degraded").index)
-    )
-    macros["RbpfDegradedMissing"] = ", ".join(tex_escape(m) for m in missing)
-    a14 = [r for r in used if families[r] == "Samsung SM-A146U"][0]
-    a14_deficit = (norms[a14].max() - norms[a14]) * MGAL_PER_MPS2
-    macros["GravAfourteenMedianDeficit"] = f"{np.median(a14_deficit):.0f}"
-    macros["GravAfourteenPfiveDeficit"] = f"{np.percentile(a14_deficit, 5):.0f}"
-    macros["GravAfourteenPninetyfiveDeficit"] = f"{np.percentile(a14_deficit, 95):.0f}"
+        values[f"{filt.capitalize()}FullMax"] = f"{perf.max():.1f}"
+    missing = sorted(set(traj.index) - set(stats.performance("rbpf", "degraded").index))
+    values["RbpfDegradedMissing"] = ", ".join(code(m) for m in missing) or "none"
     altitude = altitude_offsets(traj)
     ios_cells, ios_median, ios_low, ios_high = altitude["iPhone 12/13 mini"]
-    macros["AltIosCells"] = thousands(ios_cells)
-    macros["AltIosMedian"] = f"{ios_median:.0f}"
-    macros["AltIosLow"] = f"{ios_low:.0f}"
-    macros["AltIosHigh"] = f"{ios_high:.0f}"
+    values["AltIosCells"] = thousands(ios_cells)
+    values["AltIosMedian"] = f"{ios_median:.0f}"
+    values["AltIosLow"] = f"{ios_low:.0f}"
+    values["AltIosHigh"] = f"{ios_high:.0f}"
     android_offsets = [abs(v[1]) for f, v in altitude.items() if f != "iPhone 12/13 mini"]
-    macros["AltAndroidMaxOffset"] = f"{max(android_offsets):.0f}"
-    numbers(macros)
+    values["AltAndroidMaxOffset"] = f"{max(android_offsets):.0f}"
+    values = dict(sorted(values.items())) | tables
+    VALUES.write_text(json.dumps(values, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    render(values)
     inventory.to_csv(HERE / "raw_inventory.csv", index=False)
     # The extremes of a track can be where it starts or ends, so they stay out of the repository.
     private = ["device_id", "lat_min", "lat_max", "lon_min", "lon_max"]

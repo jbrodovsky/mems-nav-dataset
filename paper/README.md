@@ -1,15 +1,15 @@
-# MEMS-Nav data article (Data in Brief)
+# MEMS-Nav white paper
 
-The revised MEMS-Nav data paper, retargeted from IJRR to Elsevier *Data in Brief* (fallback: MDPI *Data*).
+It describes the dataset, how it was made and what it can't do. It is published only with the dataset, on Zenodo.
 
 ## Layout
 
-- `main.tex`: `elsarticle` preprint (12pt, author-year natbib), which `\input`s `sections/*.tex` in Data in Brief order
-- `sections/`: abstract, specifications table, value of the data, background, data description, methods, limitations, statements
-- `tables/`: **generated**, do not edit. `numbers.tex` holds one `\num...` macro for every number quoted in the prose
-- `figures/`: **generated**, do not edit
-- `scripts/build.py`: builds `tables/`, `figures/`, `scripts/raw_inventory.csv` and `scripts/trajectory_stats.csv`
-- `references.bib`, `NOTES.md` (open items for the authors)
+- **`mems-nav.md`**: the paper. **Generated**, do not edit
+- `template.md`: its words. `{{Name}}` stands for a number and `{{table:name}}` for a table
+- `values.json`: **generated**, the numbers and tables that go into the template
+- `figures/`: **generated**
+- `scripts/build.py`: makes all of the above but the template, and `scripts/raw_inventory.csv` and `scripts/trajectory_stats.csv`
+- `NOTES.md`: open items for the authors
 
 ## Rebuild
 
@@ -19,11 +19,11 @@ From the repository root:
 # 0. the release, unpacked as raw/, processed/ and benchmark/ under data/
 uv run memsnav fetch all --dest data
 
-# 1. tables, figures and in-text numbers (about a minute; reads ~23 GB of raw CSV once)
+# 1. the paper with its tables, figures and numbers (about a minute; reads ~20 GB of raw CSV once)
 uv run --with netcdf4 python paper/scripts/build.py
 
-# 2. the PDF
-cd paper && latexmk -pdf main.tex
+# after a change to template.md alone: no data needed
+uv run --with netcdf4 python paper/scripts/build.py --render
 ```
 
 `build.py` reads, and never writes, the release under `$MEMSNAV_DATA` (default `data/` at the
@@ -40,5 +40,5 @@ Before the record is published, point `MEMSNAV_DATA` at a directory laid out the
 benchmark). The loaders and the matplotlib style are in `scripts/_shared.py`. The build is
 deterministic: two runs give byte-identical tables and figures.
 
-This article lived in strapdown-rs as `papers/mems_nav_data/` until the dataset moved into
+This paper lived in strapdown-rs as `papers/mems_nav_data/` until the dataset moved into
 this repository.
